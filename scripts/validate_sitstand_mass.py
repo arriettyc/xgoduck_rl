@@ -15,12 +15,75 @@ from mjlab_microduck.robot.xgoduck_mass_calibration import (
     SITSTAND_MASS_CALIBRATION,
     calibrate_sitstand_mass,
 )
+from mjlab_microduck.robot.xgoduck_com import (
+    describe_head_com, load_runtime_profile, runtime_home_keyframe,
+)
 
 
 XML = SITSTAND_MASS_CALIBRATION.parent / "robot_allcollisions_backlash.xml"
 
 
 class SitstandMassCalibrationTest(unittest.TestCase):
+    def test_runtime_home_task_isolated_and_pose_consistent(self):
+        from mjlab.tasks.registry import load_env_cfg, load_rl_cfg
+
+        profile = load_runtime_profile()
+        old = load_env_cfg("Mjlab-SitStand-Flat-XgoDuck")
+        for play in (False, True):
+            cfg = load_env_cfg("Mjlab-SitStand-Flat-XgoDuck-RuntimeHome", play=play)
+            robot = cfg.scene.entities["robot"]
+            qpos, ctrl = runtime_home_keyframe(robot.spec_fn(), profile)
+            model = robot.spec_fn().compile()
+            data = mujoco.MjData(model)
+            data.qpos[:] = qpos
+            mujoco.mj_forward(model, data)
+            lows = []
+            for name in ("left_foot_collision", "right_foot_collision"):
+                geom = model.geom(name).id
+                mesh = model.geom_dataid[geom]
+                vertices = model.mesh_vert[model.mesh_vertadr[mesh]:model.mesh_vertadr[mesh]+model.mesh_vertnum[mesh]]
+                lows.append((vertices @ data.geom_xmat[geom].reshape(3, 3).T + data.geom_xpos[geom])[:, 2].min())
+            self.assertAlmostEqual(float(min(lows)), .001, places=7)
+            for name, angle in zip(profile["joint_order"], ctrl):
+                self.assertAlmostEqual(robot.init_state.joint_pos[f"^{name}$"], angle)
+            self.assertAlmostEqual(cfg.commands["twist"].stand_z, qpos[2])
+            self.assertAlmostEqual(cfg.rewards["posture_height"].params["stand_z"], qpos[2])
+        self.assertEqual(old.scene.entities["robot"].init_state.joint_pos,
+                         load_env_cfg("Mjlab-SitStand-Flat-XgoDuck").scene.entities["robot"].init_state.joint_pos)
+        self.assertEqual(load_rl_cfg("Mjlab-SitStand-Flat-XgoDuck-RuntimeHome").experiment_name,
+                         "xgoduck_sitstand_runtime_home")
+
+    def test_head_com_frame_and_unchanged_dynamics_parameters(self):
+        import mjlab  # Initialize registry before importing task constants.
+        from mjlab_microduck.robot.xgoduck_constants import (
+            get_sitstand_spec, get_sitstand_variant_spec,
+        )
+
+        baseline_spec = get_sitstand_spec()
+        baseline = baseline_spec.compile()
+        before = describe_head_com(baseline_spec)
+        offset = np.array([.010, 0., -.005])
+        shifted_spec = get_sitstand_variant_spec(tuple(offset))
+        shifted = shifted_spec.compile()
+        after = describe_head_com(shifted_spec)
+        np.testing.assert_allclose(
+            np.array(after["main_head_com_trunk_m"])-before["main_head_com_trunk_m"],
+            offset, atol=1e-12)
+        fraction = before["main_head_mass_kg"] / before["head_neck_mass_kg"]
+        np.testing.assert_allclose(
+            np.array(after["head_neck_com_trunk_m"])-before["head_neck_com_trunk_m"],
+            offset*fraction, atol=1e-12)
+        for field in ("body_mass", "body_inertia", "body_iquat", "body_pos", "body_quat",
+                      "geom_pos", "geom_quat", "geom_size", "jnt_pos", "jnt_axis",
+                      "jnt_range", "qpos0", "actuator_trnid"):
+            np.testing.assert_array_equal(getattr(baseline, field), getattr(shifted, field))
+        head_id = baseline.body("jaw_soft").id
+        others = np.arange(baseline.nbody) != head_id
+        np.testing.assert_array_equal(baseline.body_ipos[others], shifted.body_ipos[others])
+        np.testing.assert_array_equal(baseline.body_ipos, get_sitstand_spec().compile().body_ipos)
+        with self.assertRaises(ValueError):
+            get_sitstand_variant_spec((float("nan"), 0, 0))
+
     def test_compiled_mass_inertia_and_geometry(self):
         baseline = mujoco.MjSpec.from_file(str(XML)).compile()
         calibrated = calibrate_sitstand_mass(mujoco.MjSpec.from_file(str(XML))).compile()

@@ -794,6 +794,22 @@ register_mjlab_task(
 )
 
 
+from .xgoduck_sitstand_runtime_home import use_runtime_home
+
+# The original task remains available for existing checkpoints. This separate
+# task intentionally changes the observation/action HOME to the installed app.
+register_mjlab_task(
+    task_id="Mjlab-SitStand-Flat-XgoDuck-RuntimeHome",
+    env_cfg=use_runtime_home(_xgoduck_sitstand_cfg()),
+    play_env_cfg=use_runtime_home(_xgoduck_sitstand_cfg(play=True)),
+    rl_cfg=replace(
+        XgoduckSitStandRlCfg, experiment_name="xgoduck_sitstand_runtime_home",
+        run_name="xgoduck_runtime_home",
+    ),
+    runner_cls=MicroduckOnPolicyRunner,
+)
+
+
 from mjlab_microduck.play_hook import maybe_inject_latest_checkpoint
 
 # After all task ids are registered: `play TASK` with no checkpoint flag

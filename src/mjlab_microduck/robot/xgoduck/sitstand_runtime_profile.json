@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "source_commit": "3f9db11c376030d234c5b1299862211e87b590f1",
+  "source": "Read-only hardware status and installed-build source audit, 2026-11-26",
+  "joint_order": ["left_hip_yaw", "left_hip_roll", "left_hip_pitch", "left_knee", "left_ankle", "neck_pitch", "head_pitch", "head_yaw", "head_roll", "right_hip_yaw", "right_hip_roll", "right_hip_pitch", "right_knee", "right_ankle"],
+  "home_deg": [0, -5, -22, -2, 20, 20, 20, 0, 0, 0, 5, 22, 2, -20],
+  "action_scale": 1.0,
+  "action_alpha_leg": 0.35,
+  "action_alpha_head": 0.45,
+  "control_hz": 50.0,
+  "stand_handoff_s": 1.0,
+  "servo_kp": 5,
+  "servo_kd": 10,
+  "note": "KD 10 is measured hardware configuration, not a mapped MuJoCo D gain. Runtime HOME is an observation/action reference; it does not change mechanical joint zero."
+}
