@@ -21,6 +21,7 @@ from mjlab.utils.spec_config import CollisionCfg
 
 from mjlab_microduck.actuator import BacklashEncoderBamActuatorCfg, FrictionDRBamActuatorCfg
 from mjlab_microduck.robot.xgoduck_mass_calibration import calibrate_sitstand_mass
+from mjlab_microduck.robot.xgoduck_com import shift_head_com
 
 
 _ROBOT_DIR: Path = Path(os.path.dirname(__file__)) / "xgoduck"
@@ -192,6 +193,17 @@ def get_sitstand_spec() -> mujoco.MjSpec:
         mujoco.MjSpec.from_file(str(XGODUCK_SITSTAND_BACKLASH_XML))
     )
     return calibrate_sitstand_mass(spec)
+
+
+def get_sitstand_variant_spec(
+    head_com_offset_trunk_m: tuple[float, float, float] = (0., 0., 0.),
+) -> mujoco.MjSpec:
+    """Measured SitStand model with an explicit experimental head-CoM offset.
+
+    The nominal factory and other tasks remain unchanged. Offset axes are the
+    torso axes at the reference head pose; see xgoduck_com.py.
+    """
+    return shift_head_com(get_sitstand_spec(), head_com_offset_trunk_m)
 
 
 # SitStand needs full-body contacts with the same ±1.5° gear play as Walk.

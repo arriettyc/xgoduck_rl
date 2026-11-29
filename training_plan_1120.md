@@ -11,13 +11,14 @@ Train reliable stand → sit → stand transitions on the measured XgoDuck hardw
 - [x] Confirm that head geometry and battery mounting position are intended to match this repository's setup.
 - [x] **1. Update and validate the nominal mass model** (provisional lumped trunk/battery allocation).
 - [x] **2. Evaluate the bundled existing policy on the calibrated model** (simulation baseline and runtime source audit).
-- [ ] **2b. Resolve the remaining sim-to-hardware mismatch — NEXT:** verify installed policy/settings, replay runtime sensing, and test rear-CoM sensitivity before selecting fine-tuning changes.
+- [x] Build the first calibrated MuJoCo scenes, installed-HOME task, and paired head-CoM sweep (2026-11-28).
+- [ ] **2b. Resolve the remaining sim-to-hardware mismatch — NEXT:** evaluate sensor-observation effects and trunk/battery CoM/inertia sensitivity; the head-CoM sweep alone did not reproduce the fall.
 - [ ] 3. Establish a stable XgoDuck seated target and feasible transition.
 - [ ] 4. Fine-tune nominal SitStand transitions.
 - [ ] 5. Adjust transition rewards only where diagnostics show a conflict.
 - [ ] 6. Add robustness and validate deployment on hardware.
 
-Status: **the nominal mass update and simulation baseline evaluation are complete**. The existing bundled policy succeeds at the tested endpoints under both mass models, but transitions are fast and the hardware backward fall is not reproduced. The battery's separate inertial contribution remains unresolved and is explicitly represented through a provisional lumped trunk model. No fine-tuning or hardware intervention has been performed.
+Status: **the first calibrated MuJoCo model build and head-CoM sensitivity sweep are complete**. All 25 variants passed 800/800 endpoint transitions, but transitions remain fast and the hardware backward fall is not reproduced. The battery's separate inertial contribution remains unresolved and is represented through a provisional lumped trunk model. This build did not train a policy, change sensor calibration, or command hardware.
 
 ## 1. Update and validate the mass model
 
@@ -70,7 +71,7 @@ If representing the battery explicitly, subtract any existing battery contributi
 
 Implementation: `src/mjlab_microduck/robot/xgoduck_mass_calibration.py` reads the calibration file, scales full or diagonal inertia tensors with mass, and assigns the remaining mass to the trunk. `xgoduck_constants.py:get_sitstand_spec()` applies it. Shared XML is not rewritten; opening raw XML directly still shows baseline masses. The converter documentation and repository README explain this distinction.
 
-Validation: `.venv/bin/python scripts/validate_sitstand_mass.py -v` (four checks passed) checks measured totals; preserved link/geom/joint/site geometry and inertial CoM/axes; positive principal inertias and triangle inequalities; unchanged non-calibrated link masses; repeat application; diagonal/full tensor handling; invalid mass-budget rejection; and registered task isolation. This validates the nominal model, not policy performance. Existing startup mass randomization still produces variations around the nominal calibrated model.
+Validation: `.venv/bin/python scripts/validate_sitstand_mass.py -v` (six checks passed as of 2026-11-28) checks measured totals; preserved link/geom/joint/site geometry and inertial CoM/axes; positive principal inertias and triangle inequalities; unchanged non-calibrated link masses; repeat application; diagonal/full tensor handling; invalid mass-budget rejection; registered task isolation; head-CoM frame conversion; and installed-HOME pose consistency. Existing startup mass randomization still produces variations around the nominal calibrated model.
 
 ## 2. Evaluate the existing checkpoint on the calibrated model
 
@@ -234,6 +235,59 @@ snapshots are retained under the raw-log directory recorded in that summary.
 Next: establish independent torso orientation and collect additional known
 stationary orientations to separate sensor offset/scale from mounting rotation.
 Do not apply the standing calibration routine in this lying pose.
+
+### First MuJoCo build and head-CoM sweep — 2026-11-28
+
+- [x] Export and reload-compile the nominal scene plus 24 head-CoM variants.
+- [x] Preserve measured mass totals: 870 g total, 275 g head/neck, provisional 307 g trunk.
+- [x] Record the installed build's HOME and add an independent runtime-HOME task.
+- [x] Validate physical invariants and run a two-world GPU task smoke check.
+- [x] Evaluate the unchanged runtime policy with paired resets across the CoM grid.
+- [ ] Identify observation/actuator/trunk-inertia effects sufficiently to explain or bound the hardware failure.
+
+`get_sitstand_variant_spec()` applies an explicit inertial-position offset after
+the existing mass calibration. The shifted body is `jaw_soft` (183.746 g under
+the proportional calibration); other head/neck bodies remain separate.
+Offsets are defined in torso axes at head joints 0.3491, 0.3491, 0, 0 rad:
+X forward, Y left, Z up. The 5×5 X/Z grid spans ±10 mm, equivalent to ±6.682 mm
+of combined head/neck CoM shift. Intrinsic inertia about the shifted CoM stays
+fixed; this is a sensitivity experiment, not an identified internal mass model.
+
+The builder exports XML with an installed-HOME keyframe and 1 mm sole clearance.
+These XML files retain companion position PD for inspection. The GPU sweep
+uses the actual mjlab/BAM/backlash task, not the XML's companion controller.
+The separate `Mjlab-SitStand-Flat-XgoDuck-RuntimeHome` task sets the installed
+HOME reference and its approximately 139.447 mm standing root height. Existing
+task registrations retain their previous HOME. Actor/critic/action sizes stay
+61/74/14, but a changed HOME alters checkpoint input/output meaning. The new
+training task does not yet implement runtime action EMA or walking handoff.
+
+The paired sweep used 8 seeded reset perturbations per variant, both standing
+and seated starts, 2 s initial holds, and two 6 s transition segments per
+rollout: **400 rollouts, 800/800 successful endpoint transitions, zero falls**.
+Settings: 7.5 V nominal, 0.1 sag gain, 15 ms actuator delay, 0.5 foot friction,
+runtime action EMA (legs 0.35/head 0.45), installed HOME, and a walking-policy
+handoff after 1 s of stand. Every variant had exactly matched initial joint
+and orientation perturbations. The model still uses ideal projected gravity
+with observation delays, not firmware sensor fusion.
+
+Across transitions the worst backward pitch was 9.52°, peak actuator torque
+0.944 Nm, descent speed 0.560 m/s, and ascent speed 0.335 m/s. Endpoint success
+does not establish gentle motion or verified servo load margins. All variants
+passed, so none is selected as the robot's true CoM; zero remains the baseline.
+
+The four stationary orientations support a candidate accelerometer additive
+correction of approximately `[1.11669, 0.11237, -0.32665]` m/s², fitted to a
+9.80860 m/s² sphere. A separate forward-tilt capture gives 9.83277 m/s² with
+that candidate (about 0.25% above the fitted radius). It remains unapplied.
+These measurements constrain bias but do not independently identify mounting
+rotation or scale; this build does not claim a calibrated firmware IMU model.
+
+Reproduction commands are in [README.md](README.md#calibrated-sitstand-model).
+See [build and sweep report](reports/sitstand_model_build_1128.json) and
+[kinematic preview](reports/sitstand_model_preview_1128.png). Generated models
+are local in `model_variants/xgoduck_sitstand_1128/`; full sweep traces are in
+`logs/evaluation/sitstand_com_1128/`. No training or hardware changes occurred.
 
 ## 3. Establish a stable seated target and feasible transition
 
@@ -406,3 +460,4 @@ Proposed acceptance targets:
 | 2026-11-20 | Applied and validated SitStand-only calibration: 870 g total, 275 g head/neck, provisional 307 g trunk; scaled inertias and retained geometry/CoM positions. | Stage 2: identify the tested checkpoint/runtime and evaluate both holds and both transitions on the calibrated model. |
 | 2026-11-20 | Evaluated the v0.3.6 bundled SitStand ONNX across six nominal mass/action/handoff configurations: 384 rollouts, 768 successful endpoint transitions, no backward falls. Recorded excessive transition speeds and remaining runtime/CoM uncertainties. | Stage 2b: identify the physical mismatch and define gentleness criteria before fine-tuning. |
 | 2026-11-23 | Downloaded and hash-verified public Microduck SitStand `model_2250.pt`; actor and critic strictly load into current XgoDuck networks; actor matches reference ONNX within 2.98e-7 over 258 inputs. Documented HOME, backlash, physics, and resume-state differences. | Hardware mismatch investigation remains postponed; choose warm-start strategy after the pending diagnostics. |
+| 2026-11-28 | Built 25 compiled calibrated scenes and a separate installed-HOME task; six invariant tests and GPU smoke passed; paired BAM sweep passed 800/800 transitions without falls. | Investigate sensor observations and trunk/battery CoM/inertia; retain nominal head CoM until evidence distinguishes variants. |

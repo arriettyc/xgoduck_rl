@@ -1,0 +1,629 @@
+{
+  "date": "2026-11-28",
+  "purpose": "First calibrated MuJoCo model build and paired head-CoM sensitivity sweep; no training or hardware changes.",
+  "source_base_commit": "7a8637e45619ac952de79c002c66466e81959dbe",
+  "source_sha256": {
+    "scripts/build_sitstand_models.py": "67585f8e85e6abfe937cb1254478358099e3a54a5920f7ef816f6eeae1c18ff4",
+    "scripts/sweep_sitstand_com.py": "33517586c50203b3cb0b9928efed149454b5d8b7763f21890b2c93570487020c",
+    "src/mjlab_microduck/robot/xgoduck_com.py": "e78dacb34812fa4337b9af3d92dbf040b06a732ccfb4eb074ffa9e73b079e0ef",
+    "src/mjlab_microduck/robot/xgoduck_constants.py": "799f74da40e9dc80efefa6a338dcff7f8756c7e489ea980dc509e1024e91df4b",
+    "src/mjlab_microduck/robot/xgoduck/sitstand_runtime_profile.json": "24980004913fe8cf8c66c71ad9bc2f1eb0a78aa396a697b43ec317c47e423f45",
+    "src/mjlab_microduck/tasks/xgoduck_sitstand_runtime_home.py": "e73b44e0ec8149abdfa5743ae475df88659fc0390abacf57e508ff6312533256"
+  },
+  "nominal": {
+    "total_mass_kg": 0.8699999999999999,
+    "head_neck_mass_kg": 0.275,
+    "main_head_mass_kg": 0.18374582432162173,
+    "trunk_mass_kg": 0.307,
+    "main_head_com_local_m": [
+      -0.001452338296891848,
+      0.003631126265532206,
+      -0.02223060402489179
+    ],
+    "main_head_com_trunk_m": [
+      0.02822781635404734,
+      0.0014520227158572162,
+      0.09386512538947964
+    ],
+    "head_neck_com_trunk_m": [
+      0.028266690652039995,
+      0.00032857537619905694,
+      0.08210462824263323
+    ],
+    "main_head_inertia_about_com_kg_m2": [
+      0.0003317842269441752,
+      0.00025892892350917827,
+      0.00015001900046313974
+    ]
+  },
+  "runtime_profile": {
+    "schema": 1,
+    "source_commit": "3f9db11c376030d234c5b1299862211e87b590f1",
+    "source": "Read-only hardware status and installed-build source audit, 2026-11-26",
+    "joint_order": [
+      "left_hip_yaw",
+      "left_hip_roll",
+      "left_hip_pitch",
+      "left_knee",
+      "left_ankle",
+      "neck_pitch",
+      "head_pitch",
+      "head_yaw",
+      "head_roll",
+      "right_hip_yaw",
+      "right_hip_roll",
+      "right_hip_pitch",
+      "right_knee",
+      "right_ankle"
+    ],
+    "home_deg": [
+      0,
+      -5,
+      -22,
+      -2,
+      20,
+      20,
+      20,
+      0,
+      0,
+      0,
+      5,
+      22,
+      2,
+      -20
+    ],
+    "action_scale": 1.0,
+    "action_alpha_leg": 0.35,
+    "action_alpha_head": 0.45,
+    "control_hz": 50.0,
+    "stand_handoff_s": 1.0,
+    "servo_kp": 5,
+    "servo_kd": 10,
+    "note": "KD 10 is measured hardware configuration, not a mapped MuJoCo D gain. Runtime HOME is an observation/action reference; it does not change mechanical joint zero."
+  },
+  "build": {
+    "compiled_xml_count": 25,
+    "local_directory": "model_variants/xgoduck_sitstand_1128",
+    "nominal_xml_sha256": "860cc2198c7f3a2dfa3e30e0d4dd5e58a3607a3e8019f3672546f0dcd60f84ed",
+    "controller_note": "XML has companion PD only. Use mjlab/BAM for policy rollouts/training."
+  },
+  "validation": {
+    "cpu_invariant_tests_passed": 6,
+    "runtime_task_smoke": {
+      "task": "Mjlab-SitStand-Flat-XgoDuck-RuntimeHome",
+      "num_envs": 2,
+      "physics_steps": 40,
+      "policy_steps": 10,
+      "actor_shape": [
+        2,
+        61
+      ],
+      "critic_shape": [
+        2,
+        74
+      ],
+      "action_dimension": 14,
+      "default_and_zero_action_targets_match_installed_home": true,
+      "finite_observations_rewards": true,
+      "nominal_mass_kg": 0.87,
+      "training_updates": 0
+    }
+  },
+  "sweep": {
+    "policy_sha256": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+    "walking_policy_sha256": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f",
+    "settings": {
+      "grid_mm": [
+        -10,
+        -5,
+        0,
+        5,
+        10
+      ],
+      "repeats": 8,
+      "num_envs": 200,
+      "seed": 42,
+      "segment_s": 6.0,
+      "voltage_v": 7.5,
+      "sag_gain": 0.1,
+      "foot_friction": 0.5,
+      "actuator_delay_ms": 15,
+      "paired_resets": true,
+      "sensor_model": "ideal gravity with training observation delays; no noise"
+    },
+    "rollouts": 400,
+    "transitions": 800,
+    "successful_transitions": 800,
+    "falls": 0,
+    "paired_reset_max_joint_error": 0.0,
+    "local_full_results": "logs/evaluation/sitstand_com_1128/summary.json",
+    "variants": [
+      {
+        "head_offset_trunk_mm": [
+          -10,
+          0.0,
+          -10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -6.681666338968062,
+          0.0,
+          -6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 9.517279624938965,
+        "peak_abs_torque_nm": 0.8949291110038757,
+        "peak_descent_speed_m_s": 0.5383707880973816,
+        "peak_rise_speed_m_s": 0.32510945200920105
+      },
+      {
+        "head_offset_trunk_mm": [
+          -10,
+          0.0,
+          -5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -6.681666338968062,
+          0.0,
+          -3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 8.320237159729004,
+        "peak_abs_torque_nm": 0.9169900417327881,
+        "peak_descent_speed_m_s": 0.5314584970474243,
+        "peak_rise_speed_m_s": 0.3230169415473938
+      },
+      {
+        "head_offset_trunk_mm": [
+          -10,
+          0.0,
+          0
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -6.681666338968062,
+          0.0,
+          0.0
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 6.128478050231934,
+        "peak_abs_torque_nm": 0.8229385614395142,
+        "peak_descent_speed_m_s": 0.5325042009353638,
+        "peak_rise_speed_m_s": 0.32398515939712524
+      },
+      {
+        "head_offset_trunk_mm": [
+          -10,
+          0.0,
+          5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -6.681666338968062,
+          0.0,
+          3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.975025653839111,
+        "peak_abs_torque_nm": 0.8799605369567871,
+        "peak_descent_speed_m_s": 0.5406562089920044,
+        "peak_rise_speed_m_s": 0.3251589834690094
+      },
+      {
+        "head_offset_trunk_mm": [
+          -10,
+          0.0,
+          10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -6.681666338968062,
+          0.0,
+          6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.641829013824463,
+        "peak_abs_torque_nm": 0.9095253944396973,
+        "peak_descent_speed_m_s": 0.5604736804962158,
+        "peak_rise_speed_m_s": 0.3323208689689636
+      },
+      {
+        "head_offset_trunk_mm": [
+          -5,
+          0.0,
+          -10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -3.340833169484031,
+          0.0,
+          -6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 8.508234024047852,
+        "peak_abs_torque_nm": 0.8749411702156067,
+        "peak_descent_speed_m_s": 0.5351502299308777,
+        "peak_rise_speed_m_s": 0.3191359341144562
+      },
+      {
+        "head_offset_trunk_mm": [
+          -5,
+          0.0,
+          -5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -3.340833169484031,
+          0.0,
+          -3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 7.275815963745117,
+        "peak_abs_torque_nm": 0.9055710434913635,
+        "peak_descent_speed_m_s": 0.5241721868515015,
+        "peak_rise_speed_m_s": 0.32555797696113586
+      },
+      {
+        "head_offset_trunk_mm": [
+          -5,
+          0.0,
+          0
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -3.340833169484031,
+          0.0,
+          0.0
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 5.878371715545654,
+        "peak_abs_torque_nm": 0.8304293751716614,
+        "peak_descent_speed_m_s": 0.5338672399520874,
+        "peak_rise_speed_m_s": 0.330941379070282
+      },
+      {
+        "head_offset_trunk_mm": [
+          -5,
+          0.0,
+          5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -3.340833169484031,
+          0.0,
+          3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.559753894805908,
+        "peak_abs_torque_nm": 0.807644784450531,
+        "peak_descent_speed_m_s": 0.5453389286994934,
+        "peak_rise_speed_m_s": 0.3246299922466278
+      },
+      {
+        "head_offset_trunk_mm": [
+          -5,
+          0.0,
+          10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          -3.340833169484031,
+          0.0,
+          6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.328123092651367,
+        "peak_abs_torque_nm": 0.8278023600578308,
+        "peak_descent_speed_m_s": 0.5426045656204224,
+        "peak_rise_speed_m_s": 0.3317054510116577
+      },
+      {
+        "head_offset_trunk_mm": [
+          0,
+          0.0,
+          -10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          0.0,
+          0.0,
+          -6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 8.312604904174805,
+        "peak_abs_torque_nm": 0.8641864061355591,
+        "peak_descent_speed_m_s": 0.5188405513763428,
+        "peak_rise_speed_m_s": 0.31757280230522156
+      },
+      {
+        "head_offset_trunk_mm": [
+          0,
+          0.0,
+          -5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          0.0,
+          0.0,
+          -3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 6.752140522003174,
+        "peak_abs_torque_nm": 0.8899127840995789,
+        "peak_descent_speed_m_s": 0.51155686378479,
+        "peak_rise_speed_m_s": 0.32185354828834534
+      },
+      {
+        "head_offset_trunk_mm": [
+          0,
+          0.0,
+          0
+        ],
+        "combined_head_neck_com_shift_mm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 5.55004358291626,
+        "peak_abs_torque_nm": 0.944406270980835,
+        "peak_descent_speed_m_s": 0.5123454928398132,
+        "peak_rise_speed_m_s": 0.32662153244018555
+      },
+      {
+        "head_offset_trunk_mm": [
+          0,
+          0.0,
+          5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          0.0,
+          0.0,
+          3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.543159484863281,
+        "peak_abs_torque_nm": 0.8358069062232971,
+        "peak_descent_speed_m_s": 0.5296748280525208,
+        "peak_rise_speed_m_s": 0.3287479281425476
+      },
+      {
+        "head_offset_trunk_mm": [
+          0,
+          0.0,
+          10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          0.0,
+          0.0,
+          6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.428689002990723,
+        "peak_abs_torque_nm": 0.862686812877655,
+        "peak_descent_speed_m_s": 0.5371555685997009,
+        "peak_rise_speed_m_s": 0.33170098066329956
+      },
+      {
+        "head_offset_trunk_mm": [
+          5,
+          0.0,
+          -10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          3.340833169484031,
+          0.0,
+          -6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 7.379056930541992,
+        "peak_abs_torque_nm": 0.8249037861824036,
+        "peak_descent_speed_m_s": 0.4995383322238922,
+        "peak_rise_speed_m_s": 0.3190852701663971
+      },
+      {
+        "head_offset_trunk_mm": [
+          5,
+          0.0,
+          -5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          3.340833169484031,
+          0.0,
+          -3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 6.306978702545166,
+        "peak_abs_torque_nm": 0.8121721744537354,
+        "peak_descent_speed_m_s": 0.4905290901660919,
+        "peak_rise_speed_m_s": 0.32259637117385864
+      },
+      {
+        "head_offset_trunk_mm": [
+          5,
+          0.0,
+          0
+        ],
+        "combined_head_neck_com_shift_mm": [
+          3.340833169484031,
+          0.0,
+          0.0
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 5.391622543334961,
+        "peak_abs_torque_nm": 0.8367414474487305,
+        "peak_descent_speed_m_s": 0.49758702516555786,
+        "peak_rise_speed_m_s": 0.3253921866416931
+      },
+      {
+        "head_offset_trunk_mm": [
+          5,
+          0.0,
+          5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          3.340833169484031,
+          0.0,
+          3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.291297435760498,
+        "peak_abs_torque_nm": 0.8385699987411499,
+        "peak_descent_speed_m_s": 0.49984344840049744,
+        "peak_rise_speed_m_s": 0.3330942392349243
+      },
+      {
+        "head_offset_trunk_mm": [
+          5,
+          0.0,
+          10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          3.340833169484031,
+          0.0,
+          6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.238837718963623,
+        "peak_abs_torque_nm": 0.8625695705413818,
+        "peak_descent_speed_m_s": 0.510832667350769,
+        "peak_rise_speed_m_s": 0.3346659243106842
+      },
+      {
+        "head_offset_trunk_mm": [
+          10,
+          0.0,
+          -10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          6.681666338968062,
+          0.0,
+          -6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 6.781473159790039,
+        "peak_abs_torque_nm": 0.8474905490875244,
+        "peak_descent_speed_m_s": 0.4822246730327606,
+        "peak_rise_speed_m_s": 0.31905248761177063
+      },
+      {
+        "head_offset_trunk_mm": [
+          10,
+          0.0,
+          -5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          6.681666338968062,
+          0.0,
+          -3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 6.160747528076172,
+        "peak_abs_torque_nm": 0.8605902791023254,
+        "peak_descent_speed_m_s": 0.48694276809692383,
+        "peak_rise_speed_m_s": 0.3231756389141083
+      },
+      {
+        "head_offset_trunk_mm": [
+          10,
+          0.0,
+          0
+        ],
+        "combined_head_neck_com_shift_mm": [
+          6.681666338968062,
+          0.0,
+          0.0
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.581707954406738,
+        "peak_abs_torque_nm": 0.8631339073181152,
+        "peak_descent_speed_m_s": 0.4981391131877899,
+        "peak_rise_speed_m_s": 0.33069849014282227
+      },
+      {
+        "head_offset_trunk_mm": [
+          10,
+          0.0,
+          5
+        ],
+        "combined_head_neck_com_shift_mm": [
+          6.681666338968062,
+          0.0,
+          3.340833169484031
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.15142822265625,
+        "peak_abs_torque_nm": 0.840147852897644,
+        "peak_descent_speed_m_s": 0.486329585313797,
+        "peak_rise_speed_m_s": 0.3279060125350952
+      },
+      {
+        "head_offset_trunk_mm": [
+          10,
+          0.0,
+          10
+        ],
+        "combined_head_neck_com_shift_mm": [
+          6.681666338968062,
+          0.0,
+          6.681666338968062
+        ],
+        "transitions": 32,
+        "successful_transitions": 32,
+        "falls": 0,
+        "peak_backward_pitch_deg": 4.290496826171875,
+        "peak_abs_torque_nm": 0.8144564628601074,
+        "peak_descent_speed_m_s": 0.48961901664733887,
+        "peak_rise_speed_m_s": 0.33420661091804504
+      }
+    ]
+  },
+  "interpretation": "All tested variants passed endpoint criteria. No variant is identified as the real CoM; nominal zero offset remains the baseline. Hardware backward falls are not reproduced. Fast transitions remain a concern.",
+  "limitations": [
+    "Experimental offsets are not measured CoM positions.",
+    "Main head shifts are defined in torso axes at the reference head pose.",
+    "Neck links stay separate; intrinsic inertia about each CoM is fixed.",
+    "Runtime action filtering/HOME/handoff are modeled; no MCU safety, IMU fusion, or preparation hold.",
+    "Firmware KD 10 mapping, battery CoM/inertia, and sensor alignment remain uncertain.",
+    "RuntimeHome training task changes HOME and height targets only; runtime action EMA/handoff are evaluation wrappers, not implemented by that task.",
+    "Head intrinsic inertia is fixed during sensitivity shifts; this is not a reconstruction of the internal mass distribution.",
+    "Source XML companion PD is for inspection; BAM policy dynamics are applied through mjlab."
+  ]
+}

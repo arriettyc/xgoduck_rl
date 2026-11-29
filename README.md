@@ -23,6 +23,49 @@ This calibration is applied by `get_sitstand_spec()` after XML loading, so raw
 XML viewers still show the legacy masses. Other tasks retain their baseline.
 See [training_plan_1120.md](training_plan_1120.md) for assumptions and progress.
 
+## Calibrated SitStand model
+
+Build inspectable MuJoCo scenes and validate the calibrated model:
+
+```bash
+uv run python scripts/build_sitstand_models.py
+uv run python scripts/validate_sitstand_mass.py -v
+```
+
+The build writes `model_variants/xgoduck_sitstand_1128/nominal_scene.xml`, a
+manifest, and 24 experimental head-CoM variants. Every scene includes an
+`installed_runtime_home` keyframe. Generated files are ignored; regenerate
+them from the tracked code. The standalone XML uses companion position PD
+for inspection. Policy simulation and training use **mjlab + BAM** instead.
+
+Offsets span −10, −5, 0, +5, +10 mm in torso X (forward) and Z (up), defined
+at the reference head pose. Only the main head body's inertial centre moves;
+neck links and intrinsic inertias stay fixed. This moves the combined
+275 g head/neck CoM by up to 6.68 mm per axis. These are hypotheses, not
+measured CoM positions; zero offset remains the nominal model.
+
+Reproduce the paired policy sweep with local copies of the runtime ONNX files:
+
+```bash
+uv run python scripts/sweep_sitstand_com.py \
+  --onnx logs/evaluation/sitstand_1120_baseline/source/xgoduck_sitstand.onnx \
+  --walking-onnx logs/evaluation/sitstand_1120_baseline/source/xgoduck_walk.onnx
+```
+
+The 2026-11-28 run passed 800/800 endpoint transitions across 25 variants,
+with no falls. The hardware failure remains unexplained; this does not
+identify the true CoM or establish transfer reliability. See the
+[build report](reports/sitstand_model_build_1128.json) and
+[kinematic preview](reports/sitstand_model_preview_1128.png).
+
+`Mjlab-SitStand-Flat-XgoDuck-RuntimeHome` is a separate task using the installed
+0.3.6 build's HOME angles and corresponding standing height. Its network
+dimensions remain actor 61, critic 74, action 14. HOME changes observation
+and action semantics, so checkpoint shape compatibility alone is insufficient.
+Runtime action filtering and the one-second walking handoff are implemented
+by the sweep wrapper; the training task does not yet implement them. Sensor
+alignment/fusion, firmware KD behavior, and battery CoM/inertia remain open.
+
 ## Install
 
 You need a CUDA GPU, Python 3.12, and [uv](https://docs.astral.sh/uv/).
@@ -56,6 +99,7 @@ uv run train Mjlab-Velocity-Swizzle-XgoDuck --env.scene.num-envs 4096
 | `Mjlab-GroundPick-Flat-XgoDuck` | flat | `logs/rsl_rl/xgoduck_ground_pick/` |
 | `Mjlab-GroundPick-Rough-XgoDuck` | rough | `logs/rsl_rl/xgoduck_ground_pick/` |
 | `Mjlab-SitStand-Flat-XgoDuck` | flat | `logs/rsl_rl/xgoduck_sitstand/` |
+| `Mjlab-SitStand-Flat-XgoDuck-RuntimeHome` | flat | `logs/rsl_rl/xgoduck_sitstand_runtime_home/` |
 | `Mjlab-SitStand-Rough-XgoDuck` | rough | `logs/rsl_rl/xgoduck_sitstand/` |
 | `Mjlab-BallKick-Flat-XgoDuck` | flat | `logs/rsl_rl/xgoduck_ball_kick_right/` |
 | `Mjlab-BallKick-Left-Flat-XgoDuck` | flat | `logs/rsl_rl/xgoduck_ball_kick_left/` |
