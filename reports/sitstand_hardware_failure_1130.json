@@ -1,0 +1,88 @@
+{
+  "date": "2026-11-30",
+  "runtime_version": "0.3.6 (API-reported)",
+  "physical_context": "User confirms untouched until it tipped or was caught. Exact catch timing/video unavailable.",
+  "raw_directory": "logs/hardware/sitstand_1130_attempt1",
+  "raw_sha256": {
+    "status.jsonl": "546aed46e1fb9631c0e239e883fc66c4c3c12bfb0d3c34499d8c64d34161b32f",
+    "events.jsonl": "5deade7eb017f08e3877ab9ffc958b5136d58d0b5215c730f535d87a663d0566",
+    "summary.json": "e3f8fb78d698a6f490ae7af5fd3663df5f4530e3c6b4cd107781eea89deba9af"
+  },
+  "capture": {
+    "target_hz": 50.0,
+    "execute_requested": true,
+    "motion_started": true,
+    "aborted": true,
+    "samples": 391,
+    "elapsed_s": 10.642040278999048,
+    "limitations": [
+      "HTTP snapshots, not native inference/feedback event logging.",
+      "Exact actor observation, raw ONNX action, and policy input frame IDs unavailable.",
+      "No physical video or support-contact sensor is captured."
+    ],
+    "unique_mcu_frames": 391,
+    "sample_hz": 37.17330028439102,
+    "unique_feedback_hz": 37.268616438966376,
+    "median_http_roundtrip_ms": 24.393917,
+    "peak_filtered_tilt_deg": 96.17507522261326,
+    "final_mode": "off",
+    "final_enabled": false
+  },
+  "timeline_s_from_stand_request": {
+    "first_observed_stand_phase": 0.238045796,
+    "first_observed_walking_handoff": 1.253539365,
+    "abort_guard": 1.491117683
+  },
+  "last_stand_phase": {
+    "measured_left_right_knee_deg": [
+      72.79120635986328,
+      -72.43955993652344
+    ],
+    "target_left_right_knee_deg": [
+      76.89301300048828,
+      -76.68779754638672
+    ],
+    "pitch_deg": -12.398272979589937,
+    "bus_voltage_v": 7.1
+  },
+  "simulation_at_half_second_stand": {
+    "measured_left_right_knee_deg": [
+      -0.9632303714752197,
+      2.5638484954833984
+    ],
+    "target_left_right_knee_deg": [
+      -7.318865776062012,
+      3.2345616817474365
+    ]
+  },
+  "counter_deltas": {
+    "loop_missed": 16,
+    "sequence_gaps": 0,
+    "bad_frames": 0,
+    "inferred": 460,
+    "received": 1050
+  },
+  "conclusions": [
+    "Sit remained settled enough for a stand request in this attempt.",
+    "Hardware knees stayed folded during the timed stand phase; commanded targets also remained folded.",
+    "Simulator stand targets and knee motion extend within roughly 0.5 s. Divergence predates the walking handoff.",
+    "Walking took over while hardware remained folded, followed by large target changes and tipping. Timing alone does not prove a unique cause.",
+    "45-degree filtered-tilt abort sent torque-off successfully; final mode off and enabled false.",
+    "No further motion commands, gain changes, calibration changes, or policy changes were sent."
+  ],
+  "limitations": [
+    "One attempt; no independent torso tracking/video or exact support-contact timestamp.",
+    "HTTP snapshots around 37 Hz; response-time alignment is approximate and different fields may originate from different internal frames.",
+    "Exact actor61 input, raw14 ONNX action, inference-consumed frame ID, and currently installed ONNX hashes unavailable through captured status.",
+    "IMU correction remains the prior saved additive offset. Hardware pitch and ideal simulation pitch are not established as the same body frame.",
+    "Simulation used nominal 7.5 V; hardware baseline was about 7.3 V and stand bus readings about 7.1 V.",
+    "Post-abort data includes passive collapse and possible catch; exclude it from powered-dynamics fitting."
+  ],
+  "next_steps": [
+    "Verify installed policy hash and log exact actor61 observations, raw14 outputs, phase command, previous-action history, and input MCU frame IDs natively at inference rate.",
+    "Replay captured actor inputs through the same ONNX offline to test runtime/output parity.",
+    "Reproduce measured seated joint state and initial orientation uncertainty in simulation; compare stand target flow before modifying mass/inertia.",
+    "Then replay actually sent targets with BAM to assess tracking and load response; validate any fit on another held-out attempt."
+  ],
+  "plot": "reports/sitstand_hardware_failure_1130.png"
+}
