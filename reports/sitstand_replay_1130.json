@@ -1,0 +1,282 @@
+{
+  "git_revision": "ecfbfae19352c9bfceca45ce64970cb66c6fb8fd",
+  "policy_sha256": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+  "walking_policy_sha256": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f",
+  "runtime_profile": {
+    "schema": 1,
+    "source_commit": "3f9db11c376030d234c5b1299862211e87b590f1",
+    "source": "Read-only hardware status and installed-build source audit, 2026-11-26",
+    "joint_order": [
+      "left_hip_yaw",
+      "left_hip_roll",
+      "left_hip_pitch",
+      "left_knee",
+      "left_ankle",
+      "neck_pitch",
+      "head_pitch",
+      "head_yaw",
+      "head_roll",
+      "right_hip_yaw",
+      "right_hip_roll",
+      "right_hip_pitch",
+      "right_knee",
+      "right_ankle"
+    ],
+    "home_deg": [
+      0,
+      -5,
+      -22,
+      -2,
+      20,
+      20,
+      20,
+      0,
+      0,
+      0,
+      5,
+      22,
+      2,
+      -20
+    ],
+    "action_scale": 1.0,
+    "action_alpha_leg": 0.35,
+    "action_alpha_head": 0.45,
+    "control_hz": 50.0,
+    "stand_handoff_s": 1.0,
+    "servo_kp": 5,
+    "servo_kd": 10,
+    "note": "KD 10 is measured hardware configuration, not a mapped MuJoCo D gain. Runtime HOME is an observation/action reference; it does not change mechanical joint zero."
+  },
+  "voltage_v": 7.5,
+  "seed": 42,
+  "segment_s": 6.0,
+  "slow_factor": 4.0,
+  "nominal_mass_kg": 0.87,
+  "head_neck_mass_kg": 0.275,
+  "physics": "mjlab GPU + BAM/backlash; CPU renderer receives qpos only",
+  "limitations": [
+    "Command-sequence replay, not measured hardware motor-target replay.",
+    "Ideal gravity; no firmware IMU fusion, recovery, safety gates, or preparation hold.",
+    "KD mapping, battery inertia, head CoM, and mounting rotation remain uncertain.",
+    "Standing starts at installed HOME; seated starts use an artificial seated reset.",
+    "No randomization of reset joints/tilt; this is one nominal demonstration, not a robustness test."
+  ],
+  "cycles": {
+    "stand": {
+      "segments": {
+        "initial_hold": {
+          "n": 1,
+          "eligible_n": 1,
+          "success_n": 1,
+          "success_rate": 1.0,
+          "success_rate_given_eligible": 1.0,
+          "arrived_n": 1,
+          "median_arrival_s": 0.5,
+          "arrived_by_1s_n": 1,
+          "goal_at_1s_n": 1,
+          "backward_fall_n": 0,
+          "any_fall_n": 0,
+          "peak_backward_pitch_deg": 0.0,
+          "final_median_height_m": 0.13727836310863495,
+          "final_median_pitch_deg": 1.679329752922058,
+          "peak_abs_torque_nm": 0.05995727702975273,
+          "peak_descent_speed_m_s": 0.0004731118679046631,
+          "peak_rise_speed_m_s": 0.0006601214408874512,
+          "peak_abs_pitch_rate_rad_s": 0.006127823144197464,
+          "mean_joint_tracking_rmse_rad": 0.032597385346889496,
+          "support_contacts": {
+            "feet_contact_n": 7.986666666666666,
+            "head_contact_n": 0.0,
+            "trunk_contact_n": 0.0
+          },
+          "nonfinite_n": 0,
+          "target": "stand"
+        },
+        "transition_1": {
+          "n": 1,
+          "eligible_n": 1,
+          "success_n": 1,
+          "success_rate": 1.0,
+          "success_rate_given_eligible": 1.0,
+          "arrived_n": 1,
+          "median_arrival_s": 1.84,
+          "arrived_by_1s_n": 0,
+          "goal_at_1s_n": 0,
+          "backward_fall_n": 0,
+          "any_fall_n": 0,
+          "peak_backward_pitch_deg": 3.638563632965088,
+          "final_median_height_m": 0.08480759710073471,
+          "final_median_pitch_deg": -0.9215892553329468,
+          "peak_abs_torque_nm": 0.3534976541996002,
+          "peak_descent_speed_m_s": 0.4699740707874298,
+          "peak_rise_speed_m_s": 0.029413774609565735,
+          "peak_abs_pitch_rate_rad_s": 1.1783416271209717,
+          "mean_joint_tracking_rmse_rad": 0.04759983345866203,
+          "support_contacts": {
+            "feet_contact_n": 5.9366666666666665,
+            "head_contact_n": 0.0,
+            "trunk_contact_n": 0.0
+          },
+          "nonfinite_n": 0,
+          "target": "sit"
+        },
+        "transition_2": {
+          "n": 1,
+          "eligible_n": 1,
+          "success_n": 1,
+          "success_rate": 1.0,
+          "success_rate_given_eligible": 1.0,
+          "arrived_n": 1,
+          "median_arrival_s": 1.3,
+          "arrived_by_1s_n": 0,
+          "goal_at_1s_n": 1,
+          "backward_fall_n": 0,
+          "any_fall_n": 0,
+          "peak_backward_pitch_deg": 5.050312042236328,
+          "final_median_height_m": 0.13764126598834991,
+          "final_median_pitch_deg": 1.9292078018188477,
+          "peak_abs_torque_nm": 0.7757811546325684,
+          "peak_descent_speed_m_s": 0.009825825691223145,
+          "peak_rise_speed_m_s": 0.301506370306015,
+          "peak_abs_pitch_rate_rad_s": 0.8499249815940857,
+          "mean_joint_tracking_rmse_rad": 0.06396198272705078,
+          "support_contacts": {
+            "feet_contact_n": 7.69,
+            "head_contact_n": 0.0,
+            "trunk_contact_n": 0.0
+          },
+          "nonfinite_n": 0,
+          "target": "stand"
+        }
+      },
+      "frames": 700,
+      "home_hold_max_target_error_rad": 1.015457268271902e-08,
+      "videos": [
+        "logs/replay/sitstand_1130/stand_start_1x.mp4",
+        "logs/replay/sitstand_1130/stand_start_slow.mp4"
+      ],
+      "controller_frame_counts": {
+        "HOME hold": 100,
+        "SitStand": 350,
+        "Walk idle": 250
+      }
+    },
+    "sit": {
+      "segments": {
+        "initial_hold": {
+          "n": 1,
+          "eligible_n": 1,
+          "success_n": 1,
+          "success_rate": 1.0,
+          "success_rate_given_eligible": 1.0,
+          "arrived_n": 1,
+          "median_arrival_s": 0.5,
+          "arrived_by_1s_n": 1,
+          "goal_at_1s_n": 1,
+          "backward_fall_n": 0,
+          "any_fall_n": 0,
+          "peak_backward_pitch_deg": 3.1524770259857178,
+          "final_median_height_m": 0.08522415906190872,
+          "final_median_pitch_deg": -3.114534616470337,
+          "peak_abs_torque_nm": 0.08651115745306015,
+          "peak_descent_speed_m_s": 0.0004887580871582031,
+          "peak_rise_speed_m_s": 0.0,
+          "peak_abs_pitch_rate_rad_s": 0.0018030405044555664,
+          "mean_joint_tracking_rmse_rad": 0.039871618151664734,
+          "support_contacts": {
+            "feet_contact_n": 4.0,
+            "head_contact_n": 0.0,
+            "trunk_contact_n": 0.0
+          },
+          "nonfinite_n": 0,
+          "target": "sit"
+        },
+        "transition_1": {
+          "n": 1,
+          "eligible_n": 1,
+          "success_n": 1,
+          "success_rate": 1.0,
+          "success_rate_given_eligible": 1.0,
+          "arrived_n": 1,
+          "median_arrival_s": 1.28,
+          "arrived_by_1s_n": 0,
+          "goal_at_1s_n": 1,
+          "backward_fall_n": 0,
+          "any_fall_n": 0,
+          "peak_backward_pitch_deg": 4.434720039367676,
+          "final_median_height_m": 0.13754408061504364,
+          "final_median_pitch_deg": 1.9984138011932373,
+          "peak_abs_torque_nm": 0.795566737651825,
+          "peak_descent_speed_m_s": 0.006862729787826538,
+          "peak_rise_speed_m_s": 0.32079631090164185,
+          "peak_abs_pitch_rate_rad_s": 1.1031527519226074,
+          "mean_joint_tracking_rmse_rad": 0.06538371741771698,
+          "support_contacts": {
+            "feet_contact_n": 7.64,
+            "head_contact_n": 0.0,
+            "trunk_contact_n": 0.0
+          },
+          "nonfinite_n": 0,
+          "target": "stand"
+        },
+        "transition_2": {
+          "n": 1,
+          "eligible_n": 1,
+          "success_n": 1,
+          "success_rate": 1.0,
+          "success_rate_given_eligible": 1.0,
+          "arrived_n": 1,
+          "median_arrival_s": 1.74,
+          "arrived_by_1s_n": 0,
+          "goal_at_1s_n": 0,
+          "backward_fall_n": 0,
+          "any_fall_n": 0,
+          "peak_backward_pitch_deg": 3.3954410552978516,
+          "final_median_height_m": 0.08469178527593613,
+          "final_median_pitch_deg": -0.9246469736099243,
+          "peak_abs_torque_nm": 0.252697616815567,
+          "peak_descent_speed_m_s": 0.5235426425933838,
+          "peak_rise_speed_m_s": 0.013896077871322632,
+          "peak_abs_pitch_rate_rad_s": 1.1591509580612183,
+          "mean_joint_tracking_rmse_rad": 0.049418382346630096,
+          "support_contacts": {
+            "feet_contact_n": 5.836666666666667,
+            "head_contact_n": 0.0,
+            "trunk_contact_n": 0.0
+          },
+          "nonfinite_n": 0,
+          "target": "sit"
+        }
+      },
+      "frames": 700,
+      "home_hold_max_target_error_rad": 0.0,
+      "videos": [
+        "logs/replay/sitstand_1130/sit_start_1x.mp4",
+        "logs/replay/sitstand_1130/sit_start_slow.mp4"
+      ],
+      "controller_frame_counts": {
+        "SitStand": 450,
+        "Walk idle": 250
+      }
+    }
+  },
+  "date": "2026-11-30",
+  "source_sha256": {
+    "scripts/evaluate_sitstand.py": "f0b3339b6cf2e0c8f6b63bf51d7831c63fce467b21cf72828bdcc555afe2588b",
+    "scripts/replay_sitstand.py": "ab6873b97533dff47da15ba5ce8568b4cfdebe041649254174e141cb6c9a6405",
+    "scripts/view_sitstand_replay.py": "dc19f44f42ef4428edba7e8dd6f5bf1137ff16972c908c85dedb59dba35891ba",
+    "scripts/sitstand_view_style.py": "1398f0f895de813f24b997f77adb6bdb175fe260c1e729133305064b1030f5e0"
+  },
+  "checks": {
+    "finite_state_frames": 1400,
+    "verified_video_frames_per_file": 700,
+    "normal_video_duration_s": 14,
+    "slow_video_duration_s": 56,
+    "exact_saved_qpos_used_for_camera_rerender": true,
+    "viewport_http_status": 200,
+    "viewport_mesh_stream_verified": true,
+    "styled_robot_meshes": 15,
+    "blue_floor_update_verified": true,
+    "browser_screenshot_verified": false
+  }
+}

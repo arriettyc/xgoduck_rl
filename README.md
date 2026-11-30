@@ -66,6 +66,48 @@ Runtime action filtering and the one-second walking handoff are implemented
 by the sweep wrapper; the training task does not yet implement them. Sensor
 alignment/fusion, firmware KD behavior, and battery CoM/inertia remain open.
 
+### Watch the SitStand command sequence
+
+Record the unchanged runtime policies through calibrated BAM/backlash physics:
+
+```bash
+uv run python scripts/replay_sitstand.py \
+  --onnx logs/evaluation/sitstand_1120_baseline/source/xgoduck_sitstand.onnx \
+  --walking-onnx logs/evaluation/sitstand_1120_baseline/source/xgoduck_walk.onnx
+uv run python scripts/view_sitstand_replay.py
+```
+
+Open `http://localhost:8080`. The 3D viewport starts paused at 0.25× speed;
+play, scrub, step by 20 ms, switch sequences, or drag to orbit. For a remote
+machine, forward port 8080, or explicitly pass `--host 0.0.0.0` to make the
+viewport reachable on that machine's network. The viewport displays recorded
+simulator states and does not run policy inference or command hardware.
+
+The viewport uses a dark background, blue floor, and a cream/charcoal/lemon
+robot palette based on the physical robot. Edit `scripts/sitstand_view_style.py`
+to adjust these colors. Combined STL parts use approximate surface masks for
+beak and foot accents. These are display meshes only; they do not change
+training assets, mass, contacts, joints, or recorded replay positions.
+
+The standing sequence holds installed HOME for 2 s, commands sit for 6 s,
+then stand for 6 s. With `--walking-onnx`, stand hands off to walking idle after
+1 s; omit that argument to isolate SitStand. A second sequence starts with an
+artificial seated reset. Reset joint/tilt perturbations are disabled, and
+heading is fixed to keep views comparable. Both sequences use installed HOME,
+runtime action filtering, 7.5 V nominal, ideal gravity with observation delays,
+and no automatic reset on a fall.
+
+`logs/replay/sitstand_1130/` contains normal-speed and 4× slow-motion videos,
+joint, torso, and contact telemetry, full qpos frames, and a summary. The renderer
+copies GPU qpos into CPU MuJoCo for forward kinematics; companion XML PD never
+advances the playback. Passive keyframe playback is unsuitable for testing
+the learned SitStand flow.
+
+Compare when the head/torso leans, when knees fold, foot motion, and the first
+second of ascent against hardware. A visual difference identifies a transfer
+question; visual agreement alone does not validate sensor or actuator fidelity.
+Training remains pending. See [replay report](reports/sitstand_replay_1130.json).
+
 ## Install
 
 You need a CUDA GPU, Python 3.12, and [uv](https://docs.astral.sh/uv/).
