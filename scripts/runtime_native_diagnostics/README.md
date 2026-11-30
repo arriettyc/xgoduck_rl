@@ -151,3 +151,28 @@ Native expiry/serialization also coincided with degraded control timing. The
 coordinator addresses that scheduling mistake; a read-only check covered all
 115 HTTP frames with zero recorder drops. No repeat physical test was run.
 See [attempt report](../../reports/sitstand_native_attempt2_1130.json).
+
+For an operator-ready robot already in a settled, enabled policy SIT, use
+`--execute --stand-only` instead of `--execute --from-hold`. This records a
+three-second seated baseline and sends one stand request without sending sit
+or changing mode. It requires measured knee flexion, low angular motion,
+healthy feedback, and normal battery-protection state. It does not override
+low-battery protections or intentionally discharge the battery.
+
+A user-authorized stand-only trial at 6.5–6.6 V captured the complete failed
+ascent, with zero recorder drops and all 211 HTTP frames covered natively.
+There were 49 native stand inferences with the correct `[0,0,0]` command.
+Targets stayed folded through that phase, then walking took over after
+approximately 1.006 s. The fall guard disarmed at approximately 1.298 s from
+the first stand inference. The operator confirms no support until tipping/catch.
+See [failed-ascent evidence](../../reports/native_failed_stand_66v_1130.json)
+and [native timeline](../../reports/native_failed_stand_66v_1130.png).
+
+The trace also confirms a replay-semantic difference: runtime preserves raw
+action history/filter state for sit-to-stand (`policy_needs_reset = name !=
+'stand'`), whereas the current simulation cycle wrapper resets both at command
+segment changes when walking handoff is enabled. This must be aligned/tested
+offline before using prior simulated successes as runtime-equivalent evidence.
+Zeroing history in a single captured actor input still proposes folded knees,
+so the mismatch alone is not established as the cause. No runtime history,
+mechanics, calibration, gains, or policy parameters were changed by this trial.

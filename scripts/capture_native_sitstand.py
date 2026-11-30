@@ -24,9 +24,12 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--from-hold", action="store_true")
+    parser.add_argument("--stand-only", action="store_true")
     args = parser.parse_args()
     if args.from_hold and not args.execute:
         parser.error("--from-hold requires --execute")
+    if args.stand_only and (not args.execute or args.from_hold):
+        parser.error("--stand-only requires --execute and cannot use --from-hold")
     args.out.mkdir(parents=True, exist_ok=False)
     ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=4", "-o", "StrictHostKeyChecking=yes"]
     if args.identity:ssh += ["-i", str(args.identity), "-o", "IdentitiesOnly=yes"]
@@ -60,6 +63,7 @@ def main():
             "--base-url", args.base_url, "--out", str(args.out/"http")]
         if args.execute:command.append("--execute")
         if args.from_hold:command.append("--from-hold")
+        if args.stand_only:command.append("--stand-only")
         with (args.out/"console.log").open("w") as stream:
             child_started = True
             subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, timeout=24, check=True)
