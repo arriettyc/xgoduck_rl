@@ -32,7 +32,9 @@ provide evidence of acceptance beyond host submission.
 
 The collector is disabled by default. A worker checks its control file at
 5 Hz. Producers use a bounded queue and do not serialize or write files.
-Capture is bounded to 30 seconds and 8,192 events. Record data stays in RAM
+Only a short in-memory critical section protects enqueue/activation; brief
+producer contention does not discard events. Capture is bounded to 30 seconds
+and 8,192 events. Record data stays in RAM
 and is serialized by the worker after stop/expiry; metadata/control files may
 be read or written during capture. Queue/contention/capacity drops are counted.
 Reject a trace for policy parity if events are missing or the recorder reports
@@ -57,10 +59,12 @@ logging enabled, exact ONNX parity, action history, and input-frame identity.
 
 ## Deployment and capture sequence
 
-The tested candidate is staged at `/home/arduino/native-policy-trace-1130/`.
-The running application has not been modified or restarted by preparation.
-The stage includes `controller.py.original`, the candidate files, diff, and
-hash manifest. The data and helper module contain no robot-control API calls.
+Preparation staged the candidate at `/home/arduino/native-policy-trace-1130/`.
+The stage includes `controller.py.original`, candidate files, diff, and a hash
+manifest. The user subsequently authorized activation; the overlay is now
+installed and the Python app has been restarted, with torque disabled.
+See [activation evidence](../../reports/sitstand_native_activation_1130.json).
+The helper module contains no robot-control API calls.
 
 Activation requires replacing the app's controller and adding
 `native_policy_trace.py` beside it, followed by an application restart. Before
@@ -87,3 +91,28 @@ Do not restart the app before the collector finishes: its RAM buffer is not
 persisted if the process exits unexpectedly. Start with torque-off/shadow
 validation and timing checks. A new physical trial requires the operator to
 reposition the robot and confirm readiness; no motion is part of preparation.
+
+## Validate a recorded trace
+
+```bash
+.venv/bin/python scripts/validate_native_policy_log.py \
+  --trace logs/hardware/sitstand_native_1130/shadow-trace.jsonl \
+  --policy-dir logs/hardware/sitstand_native_1130/source/python \
+  --out logs/hardware/sitstand_native_1130/parity.json
+```
+
+The verifier rejects reported losses, reconstructs observation fields from
+their exact feedback frame, checks raw previous-action history, action EMA and
+HOME/scale conversion, then executes the selected ONNX offline. Small ARM/x86
+CPU numerical differences are allowed and the actual maximum error is recorded.
+It reports command modes and how many command sequences appear in MCU feedback.
+Boundary commands may not yet have an echo inside the capture window.
+
+The torque-off activation test captured 801 feedback events, 385 inferences,
+and 385 DISARM commands with zero recorder drops. All consumed feedback frames,
+action history, filters, and targets matched; offline ONNX maximum error was
+3.58e-7. The fallen robot selected GetUp in shadow mode, so this verifies the
+collector and runtime math, not SitStand ascent. Observed inference counter
+rates were approximately 48.85 Hz before, 47.98 Hz during, and 49.44 Hz after
+recording; feedback stayed near 100 Hz. This short comparison does not establish
+zero overhead or uniquely attribute timing variation to the collector.

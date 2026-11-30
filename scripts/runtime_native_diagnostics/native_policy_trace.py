@@ -54,9 +54,9 @@ class NativePolicyTrace:
         """Producers never wait for queue space, file I/O, or JSON encoding."""
         if not self.active:
             return
-        if not self._gate.acquire(blocking=False):
-            self.dropped += 1
-            return
+        # Only the tiny in-memory enqueue/activation section is serialized.
+        # Brief producer contention must not discard otherwise healthy frames.
+        self._gate.acquire()
         try:
             if self.active:
                 self._queue.put_nowait((self.session, time.monotonic_ns(), kind, payload))

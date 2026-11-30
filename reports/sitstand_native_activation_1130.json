@@ -1,0 +1,126 @@
+{
+  "date": "2026-11-30",
+  "state": "installed_active_checked",
+  "base_runtime_commit": "3f9db11c376030d234c5b1299862211e87b590f1",
+  "deployment": "Only the Python app container was stopped/restarted; original controller backup retained. No firmware flashing or motor-enabling/motion-action requests.",
+  "installed_sha256": {
+    "controller.py": "c1262e9963aedd9a937d7541d85fb385c0a1e7e2910835ed2a17d84d710fcbd0",
+    "native_policy_trace.py": "07caf2627e71d0cdd563b44d199fa6370ea7345322d1123b2a79024e13d39e34",
+    "policy.py": "6c576113c2b545b8aba66e02516dbf785ffcc5174bbe42e9cb72c0a6bc9d6251",
+    "rl_core.py": "11aac0dfba063e9c7d4041e240d0de82ef0b67c2894ca23d3fb35d11416e6270",
+    "wire.py": "c662d7aa561bbe908d26079646652dfd95eff92fcb51b7a9edc4ca81e4956d89",
+    "xgoduck_sitstand.onnx": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+    "xgoduck_walk.onnx": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f",
+    "xgoduck_getup.onnx": "0aa9466310dddc17438e42a28d9fa20bd869b4ee0568c7b6d5bfef85e53cbb94"
+  },
+  "backup": "/home/arduino/native-policy-trace-1130/controller.py.original",
+  "validation": {
+    "offline_collector_tests_passed": 6,
+    "existing_mocked_controller_tests_passed": 7,
+    "offline_command_bytes_unchanged": true,
+    "real_native_trace_parity": {
+      "trace": "logs/hardware/sitstand_native_1130/shadow-trace.jsonl",
+      "trace_sha256": "cee963df3bc0b8dabfce46f93e4115966109d6e32066326a1154c2d5361a310c",
+      "counts": {
+        "metadata": 1,
+        "feedback": 801,
+        "inference": 385,
+        "command": 385,
+        "footer": 1
+      },
+      "dropped_events": 0,
+      "policy_sha256": {
+        "xgoduck_getup.onnx": "0aa9466310dddc17438e42a28d9fa20bd869b4ee0568c7b6d5bfef85e53cbb94"
+      },
+      "policy_onnx_max_abs_error": 3.5762786865234375e-07,
+      "matched_feedback_inputs": 385,
+      "previous_action_checks": 384,
+      "action_filter_checks": 384,
+      "action_target_checks": 385,
+      "command_modes": {
+        "0": 385
+      },
+      "commands_echoed_in_feedback": 382,
+      "verdict": "Native policy/observation/filter math checks passed; physical dynamics not validated."
+    },
+    "native_feedback_all_torque_disabled": true,
+    "runtime_settings_and_calibration_unchanged": true
+  },
+  "initial_validation": {
+    "trace": "logs/hardware/sitstand_native_1130/initial-shadow-trace.jsonl",
+    "reported_dropped_events": 2,
+    "disposition": "Rejected for complete parity; preserved as evidence.",
+    "correction": "Do not drop events on brief enqueue-lock contention; only a short RAM queue critical section is serialized."
+  },
+  "timing": {
+    "baseline": {
+      "duration_s": 5.957272912000008,
+      "feedback_hz": 99.91673152268845,
+      "inference_hz": 48.79761237258701,
+      "missed_loop_delta": 7,
+      "sequence_gap_delta": 0,
+      "bad_frames_delta": 0,
+      "torque_disabled_all_samples": true,
+      "observed_feedback_counter_hz": 99.87791541352155,
+      "observed_inference_counter_hz": 48.847854429134074,
+      "missed_loops_per_s": 1.1750342989826066,
+      "inference_ms_at_end": {
+        "mean": 2.462366699995073,
+        "p99": 7.49597599997287,
+        "max": 12.449108000055276
+      }
+    },
+    "during": {
+      "duration_s": 7.690853607999998,
+      "feedback_hz": 99.81037171782155,
+      "inference_hz": 47.37672773982777,
+      "missed_loop_delta": 16,
+      "sequence_gap_delta": 0,
+      "bad_frames_delta": 0,
+      "torque_disabled_all_samples": true,
+      "observed_feedback_counter_hz": 99.85887641927408,
+      "observed_inference_counter_hz": 47.979069529573096,
+      "missed_loops_per_s": 2.080393258734877,
+      "inference_ms_at_end": {
+        "mean": 2.6548472199947355,
+        "p99": 8.418486999744346,
+        "max": 16.837026000303013
+      }
+    },
+    "following": {
+      "duration_s": 5.946532332000061,
+      "feedback_hz": 99.89253777420393,
+      "inference_hz": 49.39218473395976,
+      "missed_loop_delta": 4,
+      "sequence_gap_delta": 0,
+      "bad_frames_delta": 0,
+      "torque_disabled_all_samples": true,
+      "observed_feedback_counter_hz": 99.89014888618517,
+      "observed_inference_counter_hz": 49.44057874164721,
+      "missed_loops_per_s": 0.6726609352605062,
+      "inference_ms_at_end": {
+        "mean": 2.5555046719891834,
+        "p99": 9.217455999987578,
+        "max": 19.63826000019253
+      }
+    }
+  },
+  "timing_limitations": "One short comparison is not a controlled causal benchmark. Inference rate dipped during logging; overhead is not assumed zero and must be monitored during the next trial.",
+  "final_state": {
+    "mode": "shadow",
+    "enabled": false,
+    "active_model": "xgoduck_getup.onnx",
+    "last_error": ""
+  },
+  "native_recorder_active_after_test": false,
+  "physical_pose": "Remained in failed/tripped pose; operator was told not to reposition during checks.",
+  "scope": "Shadow-mode GetUp exercised logging because the robot was fallen. This does not validate hardware SitStand ascent or close the sim-to-real gap.",
+  "local_artifacts": "logs/hardware/sitstand_native_1130",
+  "raw_sha256": {
+    "shadow-trace.jsonl": "cee963df3bc0b8dabfce46f93e4115966109d6e32066326a1154c2d5361a310c",
+    "initial-shadow-trace.jsonl": "22f0117e45a7b9d9b344e4dbf513f22aab28f71fc2c19008ebb1663d190339be",
+    "activation-check.json": "8618154637acdcf6a13d2f661566f5fb70b83654c8910dfa446a5d8af7c84d5d",
+    "deployed-audit.json": "b7c960eb1790ef3dc1a5a44c70eb2a2a0d90d1efce69f390ad20ec8890454e23"
+  },
+  "next_action": "Operator positions robot upright with feet on floor, supports body while torque is off, and confirms readiness before any motor enabling or SitStand trial."
+}

@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 import unittest
@@ -60,14 +61,37 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(records[-1]["events"], 1)
         self.assertEqual(records[-1]["dropped_events"], 0)
 
-    def test_producer_contention_is_reported_without_waiting(self):
+    def test_brief_memory_contention_preserves_event(self):
         self.start()
         self.recorder._gate.acquire()
+        producer = threading.Thread(target=lambda: self.recorder.emit("sample", {"value": 1}))
         try:
-            self.recorder.emit("inference", {})
+            producer.start()
+            time.sleep(.01)
         finally:
             self.recorder._gate.release()
-        self.assertEqual(self.stop()[-1]["dropped_events"], 1)
+        producer.join(timeout=1)
+        self.assertFalse(producer.is_alive())
+        records = self.stop()
+        self.assertEqual(records[1]["value"], 1)
+        self.assertEqual(records[-1]["dropped_events"], 0)
+
+    def test_concurrent_producers_preserve_both_streams(self):
+        self.start()
+        barrier = threading.Barrier(3)
+        def produce(kind):
+            barrier.wait()
+            for i in range(400):
+                self.recorder.emit(kind, {"index": i})
+        threads = [threading.Thread(target=produce, args=(kind,)) for kind in ("feedback", "inference")]
+        for thread in threads:thread.start()
+        barrier.wait()
+        for thread in threads:thread.join(timeout=1)
+        records = self.stop()
+        self.assertEqual(records[-1]["events"], 800)
+        self.assertEqual(records[-1]["dropped_events"], 0)
+        for kind in ("feedback", "inference"):
+            self.assertEqual([r["index"] for r in records if r["kind"] == kind], list(range(400)))
 
     def test_recording_expires_without_control_or_motion_calls(self):
         self.start(seconds=1)

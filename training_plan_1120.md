@@ -13,7 +13,7 @@ Train reliable stand → sit → stand transitions on the measured XgoDuck hardw
 - [x] **2. Evaluate the bundled existing policy on the calibrated model** (simulation baseline and runtime source audit).
 - [x] Build the first calibrated MuJoCo scenes, installed-HOME task, and paired head-CoM sweep (2026-11-28).
 - [x] Capture a physical sit/stand attempt and locate a pre-handoff divergence (2026-11-30).
-- [x] Verify installed policy hashes and prepare/test/stage native policy logging (2026-11-30; not yet activated).
+- [x] Verify installed policy hashes, activate native policy logging, and validate it with torque off (2026-11-30).
 - [ ] **2b. Resolve the remaining sim-to-hardware mismatch — NEXT:** evaluate sensor-observation effects and trunk/battery CoM/inertia sensitivity; the head-CoM sweep alone did not reproduce the fall.
 - [ ] 3. Establish a stable XgoDuck seated target and feasible transition.
 - [ ] 4. Fine-tune nominal SitStand transitions.
@@ -355,6 +355,31 @@ validation before operator repositioning/readiness and another physical trial.
 See the [preparation report](reports/sitstand_native_logging_1130.json) and
 [logging instructions](scripts/runtime_native_diagnostics/README.md).
 
+**Activation follow-up, 2026-11-30:** the user approved installation and app
+restart. Only the Python container was restarted; firmware, policy files,
+calibration, and observation/action settings remained unchanged. The app
+resumed shadow inference with torque disabled. An initial trace reported two
+events lost on brief producer-lock contention; it was preserved and rejected
+for complete parity. The collector now retains events through a short RAM-only
+enqueue critical section. Six collector tests and seven existing mocked
+controller tests passed, along with exact offline command/ONNX parity.
+
+The corrected eight-second native trace contains 801 feedback events, 385
+inferences, and 385 DISARM submissions with zero recorder losses. Every native
+feedback sample had torque disabled. Exact observation reconstruction, raw
+previous-action history, action filtering, and target conversion passed. The
+recorded inputs reproduce the installed GetUp ONNX outputs within 3.58e-7.
+GetUp was selected because the robot remained in its tripped pose; this is not
+yet a native SitStand motion test.
+
+Feedback remained near 100 Hz. Inference counter rates measured approximately
+48.85 Hz before, 47.98 Hz during, and 49.44 Hz after recording. This is one short
+comparison; timing overhead is not assumed zero. No motor-enabling or motion
+action requests were sent. Native recording is now inactive and the app remains
+in shadow mode with torque off. Next is operator repositioning/readiness, then
+a separate authorized SitStand trial with native logging and timing monitoring.
+See [activation report](reports/sitstand_native_activation_1130.json).
+
 The task currently retains Microduck's seated joint targets while retargeting trunk heights. Validate these against the calibrated XgoDuck model rather than assuming the inherited pose transfers.
 
 Sweep nearby hip pitch, knee, ankle, and modest head/neck configurations using HLS1910 dynamics. Evaluate settled tilt and pitch rate, supporting contacts, actuator effort, and ability to initiate standing. Other body contacts may legitimately support sitting; do not require CoM over the feet throughout the entire motion.
@@ -526,3 +551,4 @@ Proposed acceptance targets:
 | 2026-11-23 | Downloaded and hash-verified public Microduck SitStand `model_2250.pt`; actor and critic strictly load into current XgoDuck networks; actor matches reference ONNX within 2.98e-7 over 258 inputs. Documented HOME, backlash, physics, and resume-state differences. | Hardware mismatch investigation remains postponed; choose warm-start strategy after the pending diagnostics. |
 | 2026-11-28 | Built 25 compiled calibrated scenes and a separate installed-HOME task; six invariant tests and GPU smoke passed; paired BAM sweep passed 800/800 transitions without falls. | Investigate sensor observations and trunk/battery CoM/inertia; retain nominal head CoM until evidence distinguishes variants. |
 | 2026-11-30 | Captured an untouched physical attempt: sit settled; stand remained folded before the walking handoff and tipped afterward. Protective abort ended with torque off. | Capture native actor inputs/actions and verify policy identity before fitting dynamics or training. |
+| 2026-11-30 | Activated native logging with user approval; corrected contention losses; validated 801 feedback events and 385 actual shadow inferences against feedback/filter math and ONNX with torque off. | Operator readiness, then a native-logged physical SitStand attempt; monitor timing effects. |
