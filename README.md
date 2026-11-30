@@ -77,6 +77,26 @@ uv sync
 
 On ARM machines (DGX Spark / GB10, Jetson), the first `uv sync` downloads a large CUDA wheel and uv's default 30 s HTTP timeout can abort it. Set `UV_HTTP_TIMEOUT=600` for that first sync.
 
+## Manual SitStand simulator
+
+```bash
+uv run python scripts/view_sitstand_live.py --host 0.0.0.0 --port 8082
+```
+
+Open `http://localhost:8082` (or the simulator machine's address). This is a
+live MuJoCo/BAM simulation with manual **Sit** and **Stand** buttons, pause,
+single-step, slow motion, camera controls, and **Reset upright**. It starts
+paused in default HOLD. Sit starts simulation; Stand becomes available after
+Sit. The walking handoff after one simulated second can be toggled. Falls do
+not automatically reset the robot.
+
+No robot connection or motion recording is used. It loads the calibrated
+870 g model, installed HOME, runtime action filters, and nominal 7.5 V settings
+with ideal IMU observations. Sit-to-stand preserves action history/filter state
+as the installed runtime does; switching to walking resets them. The cream,
+lemon, and charcoal palette is display-only. This viewport is not a replay of
+the low-voltage hardware capture and does not establish transfer reliability.
+
 ## Train
 
 From the repository root:
