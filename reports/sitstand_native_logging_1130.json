@@ -1,0 +1,42 @@
+{
+  "runtime_commit": "3f9db11c376030d234c5b1299862211e87b590f1",
+  "expected_original_sha256": {
+    "controller.py": "04f330398a43e0e0ae22605c0d204b37ca8efcc1d10e89f76a709d168c5f2129",
+    "policy.py": "6c576113c2b545b8aba66e02516dbf785ffcc5174bbe42e9cb72c0a6bc9d6251",
+    "rl_core.py": "11aac0dfba063e9c7d4041e240d0de82ef0b67c2894ca23d3fb35d11416e6270",
+    "wire.py": "c662d7aa561bbe908d26079646652dfd95eff92fcb51b7a9edc4ca81e4956d89"
+  },
+  "candidate_sha256": {
+    "controller.py": "c1262e9963aedd9a937d7541d85fb385c0a1e7e2910835ed2a17d84d710fcbd0",
+    "native_policy_trace.py": "0dbd73397dd5df430cf5970c13da9c7ac379e384805456b3ebafebf9129a0a0a"
+  },
+  "activation": "App restart required; no deployment or restart performed by this preparer.",
+  "motion": "No robot-control calls in collector. Existing motion logic is preserved.",
+  "date": "2026-11-30",
+  "state": "prepared_tested_staged_not_activated",
+  "remote_stage": "/home/arduino/native-policy-trace-1130",
+  "installed_model_sha256": {
+    "xgoduck_sitstand.onnx": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+    "xgoduck_walk.onnx": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f"
+  },
+  "policy_files_match_simulation": true,
+  "validation": {
+    "collector_tests_passed": 5,
+    "existing_mocked_controller_tests_passed": 7,
+    "exact_float32_onnx_parity": true,
+    "command_bytes_unchanged_with_logging": true,
+    "input_mcu_frame_identity_checked": true,
+    "board_python_313_compile": true,
+    "isolated_board_collector_smoke": true,
+    "live_control_overhead_measured": false,
+    "repeated_start_preserves_active_recording": true
+  },
+  "robot_state_after_preparation": {
+    "mode": "off",
+    "enabled": false
+  },
+  "active_app_modified": false,
+  "app_restarted": false,
+  "motion_commands_sent": 0,
+  "next_action": "Activate the staged overlay via a controlled app restart, verify torque-off native logging/timing, then obtain operator readiness for another physical trial."
+}

@@ -13,6 +13,7 @@ Train reliable stand → sit → stand transitions on the measured XgoDuck hardw
 - [x] **2. Evaluate the bundled existing policy on the calibrated model** (simulation baseline and runtime source audit).
 - [x] Build the first calibrated MuJoCo scenes, installed-HOME task, and paired head-CoM sweep (2026-11-28).
 - [x] Capture a physical sit/stand attempt and locate a pre-handoff divergence (2026-11-30).
+- [x] Verify installed policy hashes and prepare/test/stage native policy logging (2026-11-30; not yet activated).
 - [ ] **2b. Resolve the remaining sim-to-hardware mismatch — NEXT:** evaluate sensor-observation effects and trunk/battery CoM/inertia sensitivity; the head-CoM sweep alone did not reproduce the fall.
 - [ ] 3. Establish a stable XgoDuck seated target and feasible transition.
 - [ ] 4. Fine-tune nominal SitStand transitions.
@@ -334,6 +335,25 @@ Evidence: [failure report](reports/sitstand_hardware_failure_1130.json) and
 Raw local data is in `logs/hardware/sitstand_1130_attempt1/`. The recorder
 `scripts/capture_sitstand_hardware.py` defaults to read-only capture; its
 `--execute` flag explicitly enables the guarded one-cycle test.
+
+**SSH follow-up, 2026-11-30:** authenticated access now works. Installed
+SitStand and walking files match the simulator copies, respectively SHA-256
+`0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d`
+and `1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f`.
+The actual controller, policy adapter, observation builder, and wire source
+were copied and hash-pinned for a logging-only overlay. It captures exact
+actor61/raw14 tensors, filtered actions, feedback IDs/timestamps, and commands.
+Five collector tests, seven existing mocked controller tests, command-byte
+equivalence, and exact float32 ONNX parity passed offline. Python 3.13 compile
+and an isolated collector smoke test passed on the board.
+
+The candidate, diff, hash manifest, and original controller backup are staged
+at `/home/arduino/native-policy-trace-1130/`. The running app was not modified
+or restarted, no motion commands were sent, and torque remained off. Next is
+controlled activation through an app restart, then torque-off logging/timing
+validation before operator repositioning/readiness and another physical trial.
+See the [preparation report](reports/sitstand_native_logging_1130.json) and
+[logging instructions](scripts/runtime_native_diagnostics/README.md).
 
 The task currently retains Microduck's seated joint targets while retargeting trunk heights. Validate these against the calibrated XgoDuck model rather than assuming the inherited pose transfers.
 

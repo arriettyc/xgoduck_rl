@@ -1,0 +1,89 @@
+# Native SitStand diagnostics for runtime 0.3.6
+
+This is a logging-only overlay for installed runtime commit
+`3f9db11c376030d234c5b1299862211e87b590f1`. The preparer requires exact
+controller, policy, observation-builder, and wire hashes. It writes a candidate
+controller and diff; it does not deploy or restart anything.
+
+```bash
+.venv/bin/python scripts/prepare_native_policy_trace.py \
+  --source logs/hardware/sitstand_native_1130/source/python \
+  --out logs/hardware/sitstand_native_1130/candidate
+```
+
+The capture hooks record:
+
+- Feedback at the existing receive callback: immutable MCU packet, sequence,
+  MCU sample/IMU timestamps, filtered sensor state, retained targets, and voltage.
+- Inference under the existing policy lock: the exact float32 actor61 input,
+  raw14 output, filtered action, HOME, scale/alphas, selected policy, command
+  phase, action-history reset, generation, and input feedback frame IDs.
+- Command submission after Bridge notification: sequence, mode, targets,
+  generation, and feedback reference. Inference and submission are separate
+  events: a stop/generation change can discard an inference before submission.
+- Direct disarms through the existing immediate-disarm method.
+
+The actor input includes raw previous actions in `[34:48]`, the actual twist
+command in `[48:51]`, head command in `[51:55]`, and body-command zeros in
+`[55:61]`. Arrays are copied before idle warming can reuse the policy buffer.
+MCU time and host monotonic time are different clocks; align using IDs rather
+than directly subtracting them. The MCU's echoed command sequence/targets
+provide evidence of acceptance beyond host submission.
+
+The collector is disabled by default. A worker checks its control file at
+5 Hz. Producers use a bounded queue and do not serialize or write files.
+Capture is bounded to 30 seconds and 8,192 events. Record data stays in RAM
+and is serialized by the worker after stop/expiry; metadata/control files may
+be read or written during capture. Queue/contention/capacity drops are counted.
+Reject a trace for policy parity if events are missing or the recorder reports
+an error. Actual timing overhead on the running control loop remains to be
+measured before another powered trial.
+
+## Offline validation
+
+Copy the original runtime's top-level Python files and
+`tools/test-web-control.py` into a local validation runtime, then overlay the
+two candidate files under its `python/` directory. No firmware or robot is used.
+
+```bash
+.venv/bin/python scripts/validate_native_policy_trace.py \
+  --runtime-root logs/hardware/sitstand_native_1130/validation_runtime \
+  --onnx logs/evaluation/sitstand_1120_baseline/source/xgoduck_sitstand.onnx
+```
+
+This checks collector opt-in/expiry, float32 preservation, loss reporting,
+seven existing mocked controller behaviors, unchanged command bytes with
+logging enabled, exact ONNX parity, action history, and input-frame identity.
+
+## Deployment and capture sequence
+
+The tested candidate is staged at `/home/arduino/native-policy-trace-1130/`.
+The running application has not been modified or restarted by preparation.
+The stage includes `controller.py.original`, the candidate files, diff, and
+hash manifest. The data and helper module contain no robot-control API calls.
+
+Activation requires replacing the app's controller and adding
+`native_policy_trace.py` beside it, followed by an application restart. Before
+activation, verify torque is off, compare installed source hashes with the
+manifest, stop the app, retain the backup, and copy the two files. Do not
+change ONNX files, calibration, gains, filters, or the MCU sketch. The controller
+initializes in shadow mode; verify torque remains disabled after restart.
+Rollback restores `controller.py.original` and removes the helper, followed
+by the same stopped-app restart procedure.
+
+Once installed, SSH into the board and use the installed helper:
+
+```bash
+cd /home/arduino/ArduinoApps/xgo-duck-0-3-6
+python3 python/native_policy_trace.py start --seconds 30
+python3 python/native_policy_trace.py status
+python3 python/native_policy_trace.py stop
+```
+
+These commands control logging only. Wait for `active: true` before a test,
+and for a completed file path and zero drops afterward. Control/state/output
+files are under `data/native_policy_trace/` (or the app's `DUCK_DATA_DIR`).
+Do not restart the app before the collector finishes: its RAM buffer is not
+persisted if the process exits unexpectedly. Start with torque-off/shadow
+validation and timing checks. A new physical trial requires the operator to
+reposition the robot and confirm readiness; no motion is part of preparation.
