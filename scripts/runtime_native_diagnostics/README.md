@@ -116,3 +116,38 @@ collector and runtime math, not SitStand ascent. Observed inference counter
 rates were approximately 48.85 Hz before, 47.98 Hz during, and 49.44 Hz after
 recording; feedback stayed near 100 Hz. This short comparison does not establish
 zero overhead or uniquely attribute timing variation to the collector.
+
+## Coordinate a physical capture
+
+Use the coordinator instead of arming the 30-second recorder in a separate
+interactive step. It starts the child recorder immediately, stops/copies the
+native file afterward, and verifies that every HTTP feedback frame is present
+in the native trace. A failed coverage check must not be treated as a complete
+physical trial. Do not start another recording if one is already active.
+
+```bash
+python3 scripts/capture_native_sitstand.py \
+  --base-url http://192.168.4.93:9527 \
+  --ssh arduino@192.168.4.93 \
+  --identity ~/.ssh/id_ed25519 \
+  --known-hosts /tmp/xgoduck-1130-known-hosts \
+  --out logs/hardware/native-readonly-check
+```
+
+The default above sends no mode or motion requests. With operator readiness
+and explicit authorization, add `--execute --from-hold` for an already enabled,
+upright default HOLD. The baseline is guarded. Stand is only requested after
+the measured knees are seated (+45° left/−45° right minimum flexion) and the
+pose settles. If the robot stays upright with extended knees, the recorder
+withholds stand and restores standing HOLD. Falls/unsafe states disarm.
+`scripts/validate_hardware_capture_flow.py` checks these decisions with mocked
+HTTP/time and does not contact a robot.
+
+The 2026-11-30 attempt after activation stayed standing throughout sit, as
+confirmed by the operator. Its captured SitStand command was correctly `[1,0,0]`
+and ONNX parity passed, but native capture had been armed too early and expired
+before stand. It is not a valid native ascent trial or a dynamics-fitting set.
+Native expiry/serialization also coincided with degraded control timing. The
+coordinator addresses that scheduling mistake; a read-only check covered all
+115 HTTP frames with zero recorder drops. No repeat physical test was run.
+See [attempt report](../../reports/sitstand_native_attempt2_1130.json).

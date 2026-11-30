@@ -1,0 +1,244 @@
+{
+  "date": "2026-11-30",
+  "outcome": "No sit occurred; this was not a valid seated-to-standing trial. No fall.",
+  "operator_confirmation": "Untouched; it stayed standing.",
+  "initial_state": {
+    "mode": "hold",
+    "enabled": true,
+    "tilt_deg": 6.141420265076784,
+    "voltage_v": 6.9
+  },
+  "http_capture": {
+    "target_hz": 50.0,
+    "execute_requested": true,
+    "motion_started": true,
+    "aborted": false,
+    "samples": 322,
+    "elapsed_s": 13.115873947999717,
+    "limitations": [
+      "HTTP snapshots, not native inference/feedback event logging.",
+      "Exact actor observation, raw ONNX action, and policy input frame IDs unavailable.",
+      "No physical video or support-contact sensor is captured."
+    ],
+    "unique_mcu_frames": 322,
+    "sample_hz": 24.634241960543573,
+    "unique_feedback_hz": 24.710984147336546,
+    "median_http_roundtrip_ms": 30.763405499999998,
+    "peak_filtered_tilt_deg": 6.588477956611932,
+    "final_mode": "policy",
+    "final_enabled": true
+  },
+  "native_parity": {
+    "trace": "logs/hardware/sitstand_native_attempt2_1130/native.jsonl",
+    "trace_sha256": "a1c8f93d275c5bbfc1c0009e3816c39f2774ebeabac6c4e93ca50e2917845c7c",
+    "counts": {
+      "metadata": 1,
+      "command": 1470,
+      "feedback": 2996,
+      "inference": 343,
+      "footer": 1
+    },
+    "dropped_events": 0,
+    "policy_sha256": {
+      "xgoduck_walk.onnx": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f",
+      "xgoduck_sitstand.onnx": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d"
+    },
+    "policy_onnx_max_abs_error": 8.940696716308594e-08,
+    "matched_feedback_inputs": 343,
+    "previous_action_checks": 343,
+    "action_filter_checks": 343,
+    "action_target_checks": 343,
+    "command_modes": {
+      "3": 1127,
+      "2": 343
+    },
+    "commands_echoed_in_feedback": 1466,
+    "verdict": "Native policy/observation/filter math checks passed; physical dynamics not validated."
+  },
+  "native_coverage": {
+    "baseline": {
+      "http_frames": 98,
+      "frames_present_in_native": 98,
+      "loop_missed_delta": 7,
+      "inferred_delta": 142,
+      "duration_s": 2.978327437
+    },
+    "sit": {
+      "http_frames": 151,
+      "frames_present_in_native": 141,
+      "loop_missed_delta": 31,
+      "inferred_delta": 216,
+      "duration_s": 4.966379539
+    },
+    "stand": {
+      "http_frames": 73,
+      "frames_present_in_native": 0,
+      "loop_missed_delta": 112,
+      "inferred_delta": 138,
+      "duration_s": 4.943819519
+    }
+  },
+  "native_sit_inferences": 189,
+  "native_stand_inferences": 0,
+  "native_sit_commands": [
+    [
+      1.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "timeline": [
+    {
+      "time_s_from_first_http_sample": 0.0,
+      "phase": [
+        "idle",
+        false,
+        "xgoduck_walk.onnx"
+      ],
+      "knees_measured_deg": [
+        0.08791209012269974,
+        0.9670329689979553
+      ],
+      "knees_target_deg": [
+        -2.0,
+        2.0
+      ]
+    },
+    {
+      "time_s_from_first_http_sample": 3.029757568,
+      "phase": [
+        "idle",
+        true,
+        "xgoduck_walk.onnx"
+      ],
+      "knees_measured_deg": [
+        -0.9670329689979553,
+        1.4065934419631958
+      ],
+      "knees_target_deg": [
+        -5.056995391845703,
+        4.850210189819336
+      ]
+    },
+    {
+      "time_s_from_first_http_sample": 3.233640726,
+      "phase": [
+        "sit",
+        false,
+        "xgoduck_sitstand.onnx"
+      ],
+      "knees_measured_deg": [
+        -0.9670329689979553,
+        1.4065934419631958
+      ],
+      "knees_target_deg": [
+        -5.058144569396973,
+        4.839700698852539
+      ]
+    },
+    {
+      "time_s_from_first_http_sample": 8.086822971,
+      "phase": [
+        "sit",
+        true,
+        "xgoduck_sitstand.onnx"
+      ],
+      "knees_measured_deg": [
+        -1.2307692766189575,
+        2.461538553237915
+      ],
+      "knees_target_deg": [
+        -0.5593780279159546,
+        4.181767463684082
+      ]
+    },
+    {
+      "time_s_from_first_http_sample": 8.324848714,
+      "phase": [
+        "stand",
+        false,
+        "xgoduck_sitstand.onnx"
+      ],
+      "knees_measured_deg": [
+        -1.2307692766189575,
+        2.461538553237915
+      ],
+      "knees_target_deg": [
+        -0.5167109966278076,
+        4.190338134765625
+      ]
+    },
+    {
+      "time_s_from_first_http_sample": 9.330469535,
+      "phase": [
+        "idle",
+        false,
+        "xgoduck_walk.onnx"
+      ],
+      "knees_measured_deg": [
+        -3.604395627975464,
+        3.164835214614868
+      ],
+      "knees_target_deg": [
+        -6.030917167663574,
+        5.61828088760376
+      ]
+    }
+  ],
+  "capture_mistake": "Native logging was armed too early, and its 30-second window expired before stand. Native stand input/output tensors are absent. Do not treat this as a complete native SitStand capture.",
+  "timing_limitation": "Native expiry/serialization occurred while the physical sequence was still running. Control timing degraded, especially during stand; this is a confound, not a clean dynamics measurement.",
+  "conclusions": [
+    "Sit command reached the same verified policy with [1,0,0]. Recorded outputs match offline ONNX within 8.95e-8.",
+    "Measured knee angles and commanded targets stayed near the standing configuration; this is not evidence of motors failing to execute folded-knee targets.",
+    "Observation/state/dynamics differences remain plausible; one-step gravity changes are not a calibrated IMU correction or a proof of cause.",
+    "No native stand tensor was captured. The physical stand request began from standing, so it does not test the original failed ascent."
+  ],
+  "workflow_fix": {
+    "coordinator": "scripts/capture_native_sitstand.py arms and launches capture in one uninterrupted process, stops/copies native data, and asserts HTTP-frame coverage.",
+    "seated_gate": "Further executed captures require measured left/right knees >45/<-45 degrees before sending stand. If still upright with extended knees, restore standing HOLD and withhold stand.",
+    "guarded_baseline": "--from-hold requires an already-enabled upright HOLD; the policy transition and baseline are guarded.",
+    "read_only_validation": {
+      "request": {
+        "op": "start",
+        "request_id": "e3d85f00145b45e3a2707328a409d63d",
+        "seconds": 30.0
+      },
+      "logger": {
+        "active": false,
+        "session": "e3d85f00145b45e3a2707328a409d63d",
+        "buffered_events": 807,
+        "dropped_events": 0,
+        "last_error": null,
+        "path": "/app/data/native_policy_trace/e3d85f00145b45e3a2707328a409d63d.jsonl",
+        "reason": "requested_stop"
+      },
+      "http_samples": 115,
+      "http_frames_missing_from_native": [],
+      "complete_native_coverage": true,
+      "execute_requested": false
+    }
+  },
+  "final_state": {
+    "mode": "hold",
+    "enabled": true,
+    "sitstand": {
+      "phase": "idle",
+      "active": false,
+      "remaining_s": 0.0,
+      "stand_seconds": 1.0,
+      "model": "xgoduck_sitstand.onnx",
+      "action_scale": 1.0
+    },
+    "voltage_v": 6.8,
+    "last_error": ""
+  },
+  "native_recording_active": false,
+  "raw_directory": "logs/hardware/sitstand_native_attempt2_1130",
+  "sha256": {
+    "native.jsonl": "a1c8f93d275c5bbfc1c0009e3816c39f2774ebeabac6c4e93ca50e2917845c7c",
+    "http/status.jsonl": "771aff2e84befb24247f810b6707f4328e1850879c8c23d1e54e5ab24d40a48c",
+    "http/events.jsonl": "eca3d56bd51858a2010a595df3fcf2684f5815cc7691ae704b73d4db03729899",
+    "parity.json": "1cec9f21a22930483caa707ecbad63f2334c4689758d55fdff134cbe874d2076"
+  },
+  "next_action": "Investigate the captured sit-state/observation difference offline before another physical attempt; preserve voltage and posture context."
+}

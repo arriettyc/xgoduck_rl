@@ -380,6 +380,33 @@ in shadow mode with torque off. Next is operator repositioning/readiness, then
 a separate authorized SitStand trial with native logging and timing monitoring.
 See [activation report](reports/sitstand_native_activation_1130.json).
 
+**First powered native-capture attempt, 2026-11-30:** the operator placed the
+robot in default standing HOLD and confirms it was untouched. A sit/stand
+sequence was sent, but the robot stayed standing: this is not a successful
+seated-to-standing test. Native SitStand input used the correct `[1,0,0]` sit
+command and its recorded outputs matched offline ONNX within 8.95e-8. The
+captured 189 sit-policy inferences commanded near-standing knee angles.
+Voltage was 6.9 V, lower than the earlier 7.3 V baseline.
+
+The native recorder was armed too early. Its 30-second window covered the
+baseline and most of sit but expired before stand; no native stand tensor was
+captured. The HTTP stand phase therefore starts from standing, not seated.
+Native expiry/serialization occurred during the physical sequence, coinciding
+with much worse control timing (112 missed loops in the approximately 5 s
+stand window). Do not fit dynamics or compare ascent success from this attempt.
+
+The capture coordinator now arms and starts the bounded child capture in one
+uninterrupted process, checks native/HTTP frame coverage, and never retries
+motion automatically. A read-only check captured all 115 HTTP frames with zero
+drops. Four mocked control-flow tests cover no-sit withholding, fall disarm,
+read-only behavior, and rejecting an unpowered initial state. The motion
+recorder now guards its baseline and requires measured seated knees before
+stand; if still standing, it restores HOLD rather than calling that an ascent.
+The robot was returned to default HOLD with torque on; no further physical
+cycle was sent. Next, investigate the captured sit-state/observation difference
+offline before another physical attempt. See the
+[attempt and coverage report](reports/sitstand_native_attempt2_1130.json).
+
 The task currently retains Microduck's seated joint targets while retargeting trunk heights. Validate these against the calibrated XgoDuck model rather than assuming the inherited pose transfers.
 
 Sweep nearby hip pitch, knee, ankle, and modest head/neck configurations using HLS1910 dynamics. Evaluate settled tilt and pitch rate, supporting contacts, actuator effort, and ability to initiate standing. Other body contacts may legitimately support sitting; do not require CoM over the feet throughout the entire motion.
@@ -552,3 +579,4 @@ Proposed acceptance targets:
 | 2026-11-28 | Built 25 compiled calibrated scenes and a separate installed-HOME task; six invariant tests and GPU smoke passed; paired BAM sweep passed 800/800 transitions without falls. | Investigate sensor observations and trunk/battery CoM/inertia; retain nominal head CoM until evidence distinguishes variants. |
 | 2026-11-30 | Captured an untouched physical attempt: sit settled; stand remained folded before the walking handoff and tipped afterward. Protective abort ended with torque off. | Capture native actor inputs/actions and verify policy identity before fitting dynamics or training. |
 | 2026-11-30 | Activated native logging with user approval; corrected contention losses; validated 801 feedback events and 385 actual shadow inferences against feedback/filter math and ONNX with torque off. | Operator readiness, then a native-logged physical SitStand attempt; monitor timing effects. |
+| 2026-11-30 | Powered attempt stayed standing under sit; native sit command/output parity verified. Disclosed native expiry before stand and control-timing degradation; fixed capture coordination and added a measured-seat gate. | Investigate the sit-state difference offline; do not fit ascent dynamics from this incomplete attempt. |
