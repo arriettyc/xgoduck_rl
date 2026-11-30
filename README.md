@@ -97,6 +97,22 @@ as the installed runtime does; switching to walking resets them. The cream,
 lemon, and charcoal palette is display-only. This viewport is not a replay of
 the low-voltage hardware capture and does not establish transfer reliability.
 
+To keep the viewport alive after a terminal/tool session ends, launch it as a
+supervised user service from the repository root:
+
+```bash
+systemd-run --user --unit=xgoduck-manual-viewport \
+  --working-directory="$PWD" \
+  --property=Restart=on-failure --property=RestartSec=3 \
+  "$PWD/.venv/bin/python" "$PWD/scripts/view_sitstand_live.py" \
+  --host 0.0.0.0 --port 8082
+```
+
+Manage an existing service with `systemctl --user status`, `restart`, or `stop`
+followed by `xgoduck-manual-viewport`. This transient service survives the
+launching session and restarts on failure; it is not installed for automatic
+startup after a reboot. Avoid launching a second viewer on the same port.
+
 ## Train
 
 From the repository root:
