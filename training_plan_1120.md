@@ -12,6 +12,8 @@ Train reliable stand → sit → stand transitions on the measured XgoDuck hardw
 - [x] **1. Update and validate the nominal mass model** (provisional lumped trunk/battery allocation).
 - [x] **2. Evaluate the bundled existing policy on the calibrated model** (simulation baseline and runtime source audit).
 - [x] Build the first calibrated MuJoCo scenes, installed-HOME task, and paired head-CoM sweep (2026-11-28).
+- [x] Capture a physical sit/stand attempt and locate a pre-handoff divergence (2026-11-30).
+- [x] Verify installed policy hashes and prepare/test/stage native policy logging (2026-11-30; not yet activated).
 - [ ] **2b. Resolve the remaining sim-to-hardware mismatch — NEXT:** evaluate sensor-observation effects and trunk/battery CoM/inertia sensitivity; the head-CoM sweep alone did not reproduce the fall.
 - [ ] 3. Establish a stable XgoDuck seated target and feasible transition.
 - [ ] 4. Fine-tune nominal SitStand transitions.
@@ -291,6 +293,68 @@ are local in `model_variants/xgoduck_sitstand_1128/`; full sweep traces are in
 
 ## 3. Establish a stable seated target and feasible transition
 
+### Physical failure captured — 2026-11-30
+
+Training remains paused. A user-authorized sit-then-stand test on runtime
+0.3.6 captured 391 unique MCU snapshots at approximately 37 Hz through the
+status API. The user confirms the robot was untouched until tipping/catch.
+Sit settled enough to initiate stand in this attempt. Stand failed, and the
+recorder sent torque-off when filtered tilt reached 45°. The capture ended
+with `mode: off`, `enabled: false`. No gains, calibration, filters, or policy
+files were changed, and no repeat motion was commanded.
+
+Relative to the stand request, the first observed stand-policy phase was at
+0.238 s, walking handoff at 1.254 s, and protective abort at 1.491 s. These
+are HTTP response-time observations, not native event timestamps. At the end
+of the stand phase the measured knees remained around +72.8°/−72.4°, with
+targets around +76.9°/−76.7°. The simulator extends both knee targets and
+measured positions toward standing within roughly 0.5 s. Thus target-flow
+divergence predates the walking handoff; this is not established as a simple
+failure to track an otherwise identical rising trajectory. Walking took over
+while the hardware was still folded, followed by large target changes and
+tipping. This timing does not establish the unique root cause.
+
+The existing IMU correction remained loaded. Hardware bus voltage was about
+7.3 V initially and 7.1 V during stand, while the comparison simulation used
+7.5 V nominal. Exact policy input tensors, raw 14-action outputs, inference
+input-frame IDs, and installed policy hashes were not available through the
+captured status API. SSH authentication was unavailable, so native logging
+could not be enabled. Data after torque-off/catch must not be fitted as
+powered actuator dynamics.
+
+Next: verify the installed policy hash and capture exact 61-element actor
+inputs, raw 14-action outputs, previous-action history, command flags, and
+input MCU frame IDs at native inference rate. Check offline ONNX parity,
+then reproduce the measured seated joint state and orientation uncertainty
+in simulation. Replay sent targets through BAM to assess actuator/load
+response after resolving input/state differences. Validate any parameter fit
+against another attempt; do not change inertia merely to manufacture a fall.
+
+Evidence: [failure report](reports/sitstand_hardware_failure_1130.json) and
+[hardware/simulation comparison](reports/sitstand_hardware_failure_1130.png).
+Raw local data is in `logs/hardware/sitstand_1130_attempt1/`. The recorder
+`scripts/capture_sitstand_hardware.py` defaults to read-only capture; its
+`--execute` flag explicitly enables the guarded one-cycle test.
+
+**SSH follow-up, 2026-11-30:** authenticated access now works. Installed
+SitStand and walking files match the simulator copies, respectively SHA-256
+`0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d`
+and `1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f`.
+The actual controller, policy adapter, observation builder, and wire source
+were copied and hash-pinned for a logging-only overlay. It captures exact
+actor61/raw14 tensors, filtered actions, feedback IDs/timestamps, and commands.
+Five collector tests, seven existing mocked controller tests, command-byte
+equivalence, and exact float32 ONNX parity passed offline. Python 3.13 compile
+and an isolated collector smoke test passed on the board.
+
+The candidate, diff, hash manifest, and original controller backup are staged
+at `/home/arduino/native-policy-trace-1130/`. The running app was not modified
+or restarted, no motion commands were sent, and torque remained off. Next is
+controlled activation through an app restart, then torque-off logging/timing
+validation before operator repositioning/readiness and another physical trial.
+See the [preparation report](reports/sitstand_native_logging_1130.json) and
+[logging instructions](scripts/runtime_native_diagnostics/README.md).
+
 The task currently retains Microduck's seated joint targets while retargeting trunk heights. Validate these against the calibrated XgoDuck model rather than assuming the inherited pose transfers.
 
 Sweep nearby hip pitch, knee, ankle, and modest head/neck configurations using HLS1910 dynamics. Evaluate settled tilt and pitch rate, supporting contacts, actuator effort, and ability to initiate standing. Other body contacts may legitimately support sitting; do not require CoM over the feet throughout the entire motion.
@@ -461,3 +525,4 @@ Proposed acceptance targets:
 | 2026-11-20 | Evaluated the v0.3.6 bundled SitStand ONNX across six nominal mass/action/handoff configurations: 384 rollouts, 768 successful endpoint transitions, no backward falls. Recorded excessive transition speeds and remaining runtime/CoM uncertainties. | Stage 2b: identify the physical mismatch and define gentleness criteria before fine-tuning. |
 | 2026-11-23 | Downloaded and hash-verified public Microduck SitStand `model_2250.pt`; actor and critic strictly load into current XgoDuck networks; actor matches reference ONNX within 2.98e-7 over 258 inputs. Documented HOME, backlash, physics, and resume-state differences. | Hardware mismatch investigation remains postponed; choose warm-start strategy after the pending diagnostics. |
 | 2026-11-28 | Built 25 compiled calibrated scenes and a separate installed-HOME task; six invariant tests and GPU smoke passed; paired BAM sweep passed 800/800 transitions without falls. | Investigate sensor observations and trunk/battery CoM/inertia; retain nominal head CoM until evidence distinguishes variants. |
+| 2026-11-30 | Captured an untouched physical attempt: sit settled; stand remained folded before the walking handoff and tipped afterward. Protective abort ended with torque off. | Capture native actor inputs/actions and verify policy identity before fitting dynamics or training. |
