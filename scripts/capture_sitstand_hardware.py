@@ -29,8 +29,12 @@ def main():
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--from-hold", action="store_true",
+                        help="With --execute, switch an already torque-on upright HOLD to policy before baseline")
     parser.add_argument("--hz", type=float, default=50.)
     args = parser.parse_args()
+    if args.from_hold and not args.execute:
+        parser.error("--from-hold requires --execute")
     if not 1 <= args.hz <= 100:
         parser.error("Sampling rate must be between 1 and 100 Hz")
     url = urlsplit(args.base_url)
@@ -44,6 +48,7 @@ def main():
     recent = deque()
     motion_started = False
     aborted = False
+    restored_hold = False
     stage = "baseline"
     started = time.monotonic()
 
@@ -76,7 +81,7 @@ def main():
         nonlocal aborted
         aborted = True
         event("abort", reason=reason)
-        if motion_started:
+        if args.execute:
             # Separate connection works even if the telemetry socket failed.
             emergency = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=2.)
             try:
@@ -128,13 +133,22 @@ def main():
     try:
         version, _, _ = request("GET", "/api/version")
         event("start", version=version, target_hz=args.hz, execute=args.execute)
-        capture(3.)
+        if args.from_hold:
+            current, _, _ = request("GET", "/api/status")
+            assert (current.get("mode") == "hold" and current.get("enabled")
+                and current.get("control_ready") and current.get("full_robot_ready")
+                and current.get("imu_ok") and not current.get("fault_hold")
+                and not current.get("last_error") and tilt(current) < 15
+                and all(abs(v) < 1e-6 for v in current.get("command", [1]))), "Need steady, upright, already-enabled HOLD"
+            motion_started = True
+            post("/api/mode", {"mode": "policy"})
+        capture(3., guarded=args.execute)
         first, latest = rows[0]["status"], rows[-1]["status"]
         elapsed = (rows[-1]["response_end_ns"]-rows[0]["response_end_ns"])/1e9
         unique_rate = len({r["status"].get("mcu_seq") for r in rows})/elapsed
         event("baseline_quality", unique_feedback_hz=unique_rate,
               missed_loops_delta=latest["loop_missed"]-first["loop_missed"])
-        if args.execute:
+        if args.execute and not aborted:
             ready = (latest.get("mode") == "policy" and latest.get("enabled")
                 and latest.get("control_ready") and latest.get("imu_ok")
                 and latest.get("full_robot_ready") and not latest.get("missing_joint_ids")
@@ -157,15 +171,25 @@ def main():
                               and max(tilt(r["status"]) for r in recent) < 25
                               and max(math.sqrt(sum(v*v for v in r["status"]["gyro_corrected"]))
                                       for r in recent) < 20)
-                    if stable:
+                    measured = dict(zip(last.get("motors", []), last.get("angles", [])))
+                    seated = measured.get(13, 0.) > 45 and measured.get(23, 0.) < -45
+                    if stable and seated:
                         stage = "stand"
                         post("/api/sitstand", {"action": "stand"})
                         capture(5., guarded=True)
                     else:
-                        stop("Seated state did not settle; stand command withheld")
-                if aborted:
-                    stage = "after_abort"
-                    capture(1.)
+                        still_standing = (tilt(last) < 15 and abs(measured.get(13, 90.)) < 20
+                                          and abs(measured.get(23, 90.)) < 20)
+                        if still_standing:
+                            aborted = True
+                            event("sit_not_reached", reason="Measured knees stayed extended; stand withheld; restoring standing HOLD")
+                            post("/api/mode", {"mode": "hold"})
+                            restored_hold = True
+                        else:
+                            stop("Measured seated state did not settle; stand command withheld")
+        if aborted:
+            stage = "after_abort"
+            capture(1., guarded=restored_hold)
     except Exception as exc:
         event("exception", error=str(exc))
         if motion_started and not aborted:
