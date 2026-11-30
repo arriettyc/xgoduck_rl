@@ -155,7 +155,8 @@ def summarize(trace, target, start, stop, dt, eligible):
 
 
 def run_cycle(env, policy, initial, filter_mode, duration, seed, output,
-              walking_policy=None, handoff_s=1., runtime_home_deg=None):
+              walking_policy=None, handoff_s=1., runtime_home_deg=None, *,
+              initial_hold_home=False, frame_callback=None):
     n, dt = env.num_envs, env.step_dt
     params = env.event_manager.get_term_cfg("set_ground_state").params
     params.update(sitting_prob=float(initial == "sit"), standing_prob=float(initial == "stand"))
@@ -212,7 +213,9 @@ def run_cycle(env, policy, initial, filter_mode, duration, seed, output,
             obs[:, 34:48] = previous  # Runtime remembers raw, unfiltered output.
             obs[:, 48:51] = [flag, 0., 0.]  # Command flips precede cached observation refresh.
             walking_idle = walking_policy is not None and segment == 0 and initial == "stand"
-            raw = (walking_policy if handoff or walking_idle else policy)(obs)
+            home_hold = initial_hold_home and segment == 0 and initial == "stand"
+            raw = np.zeros_like(previous) if home_hold else (
+                walking_policy if handoff or walking_idle else policy)(obs)
             if not np.isfinite(raw).all():
                 raise RuntimeError("Nonfinite policy output")
             previous = raw.copy()
@@ -252,6 +255,14 @@ def run_cycle(env, policy, initial, filter_mode, duration, seed, output,
                 telemetry[key].append(value.copy())
             if not values["finite"].all():
                 raise RuntimeError("Nonfinite simulated state; aborting without reset")
+            if frame_callback is not None:
+                frame_callback(env, {
+                    "time_s": (sum(lengths[:segment])+step+1)*dt,
+                    "segment": segment, "command": "sit" if flag else "stand",
+                    "controller": "HOME hold" if home_hold else (
+                        "Walk idle" if handoff or walking_idle else "SitStand"),
+                    "values": values,
+                })
         print(f"  {initial} cycle segment {segment}: flag={flag}, {steps} steps", flush=True)
     trace = {key: np.stack(value) for key, value in telemetry.items()}
     np.savez_compressed(output, **trace)

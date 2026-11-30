@@ -12,6 +12,8 @@ Train reliable stand → sit → stand transitions on the measured XgoDuck hardw
 - [x] **1. Update and validate the nominal mass model** (provisional lumped trunk/battery allocation).
 - [x] **2. Evaluate the bundled existing policy on the calibrated model** (simulation baseline and runtime source audit).
 - [x] Build the first calibrated MuJoCo scenes, installed-HOME task, and paired head-CoM sweep (2026-11-28).
+- [x] Record closed-loop command replays and provide an orbitable, scrub-capable 3D viewport (2026-11-30).
+- [ ] Compare visible descent/ascent flow against the observed physical failure before training.
 - [ ] **2b. Resolve the remaining sim-to-hardware mismatch — NEXT:** evaluate sensor-observation effects and trunk/battery CoM/inertia sensitivity; the head-CoM sweep alone did not reproduce the fall.
 - [ ] 3. Establish a stable XgoDuck seated target and feasible transition.
 - [ ] 4. Fine-tune nominal SitStand transitions.
@@ -291,6 +293,22 @@ are local in `model_variants/xgoduck_sitstand_1128/`; full sweep traces are in
 
 ## 3. Establish a stable seated target and feasible transition
 
+Before training, review the command replay in `scripts/view_sitstand_replay.py`
+and compare its motion with hardware. The 2026-11-30 standing replay starts with
+2 s of fixed installed HOME, then 6 s sit, then 6 s stand, with walking-idle
+handoff after the first second of stand. The second replay starts from an
+artificial seated reset. Both use the unchanged runtime ONNX policies through
+BAM/backlash physics; the viewport replays full saved qpos with forward
+kinematics only. No hardware or training commands are involved.
+
+Both nominal replay cycles reached their endpoints without falling. This
+remains a demonstration of the tested model, not evidence that the physical
+failure is fixed. Compare head/torso lean, knee-fold timing, support contacts,
+foot slip, and the stand handoff; then use hardware telemetry to distinguish
+policy/observation differences from actuator/contact/inertial differences.
+See [replay report](reports/sitstand_replay_1130.json) and the commands in
+[README.md](README.md#watch-the-sitstand-command-sequence).
+
 The task currently retains Microduck's seated joint targets while retargeting trunk heights. Validate these against the calibrated XgoDuck model rather than assuming the inherited pose transfers.
 
 Sweep nearby hip pitch, knee, ankle, and modest head/neck configurations using HLS1910 dynamics. Evaluate settled tilt and pitch rate, supporting contacts, actuator effort, and ability to initiate standing. Other body contacts may legitimately support sitting; do not require CoM over the feet throughout the entire motion.
@@ -461,3 +479,4 @@ Proposed acceptance targets:
 | 2026-11-20 | Evaluated the v0.3.6 bundled SitStand ONNX across six nominal mass/action/handoff configurations: 384 rollouts, 768 successful endpoint transitions, no backward falls. Recorded excessive transition speeds and remaining runtime/CoM uncertainties. | Stage 2b: identify the physical mismatch and define gentleness criteria before fine-tuning. |
 | 2026-11-23 | Downloaded and hash-verified public Microduck SitStand `model_2250.pt`; actor and critic strictly load into current XgoDuck networks; actor matches reference ONNX within 2.98e-7 over 258 inputs. Documented HOME, backlash, physics, and resume-state differences. | Hardware mismatch investigation remains postponed; choose warm-start strategy after the pending diagnostics. |
 | 2026-11-28 | Built 25 compiled calibrated scenes and a separate installed-HOME task; six invariant tests and GPU smoke passed; paired BAM sweep passed 800/800 transitions without falls. | Investigate sensor observations and trunk/battery CoM/inertia; retain nominal head CoM until evidence distinguishes variants. |
+| 2026-11-30 | Recorded both nominal command cycles with fixed-HOME standing hold, runtime filtering, and walking handoff; added a 3D replay viewport with pause, scrubbing, stepping, speed, and camera controls. | Compare simulated movement with the physical failure before starting fine-tuning. |
