@@ -97,6 +97,14 @@ as the installed runtime does; switching to walking resets them. The cream,
 lemon, and charcoal palette is display-only. This viewport is not a replay of
 the low-voltage hardware capture and does not establish transfer reliability.
 
+Add `--voltage-v 6.6` for a fixed 6.6 V servo supply. This explicit override
+disables the approximate sag model and lowers its clamp to the requested
+voltage, so the inherited 7.0 V floor cannot boost a 6.6 V test. Initialization
+verifies the effective BAM voltage after a HOLD-only step. Without the flag,
+the existing 7.5 V nominal supply and sag settings remain in use. The model is
+still the calibrated nominal mass model, not a dynamics fit to the recorded
+hardware failure.
+
 To keep the viewport alive after a terminal/tool session ends, launch it as a
 supervised user service from the repository root:
 

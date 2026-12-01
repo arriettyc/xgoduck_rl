@@ -1,6 +1,8 @@
 """Manual local Sit/Stand simulation: no robot connection or motion recording."""
 
 import argparse
+from dataclasses import replace
+import math
 from pathlib import Path
 import queue
 import time
@@ -94,10 +96,21 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8082)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--voltage-v", type=float,
+                        help="Use this fixed servo supply voltage (no sag); omitted keeps 7.5 V nominal with the existing sag model")
     args = parser.parse_args()
-    args.num_envs, args.seed, args.segment_s, args.voltage_v = 1, 42, 6., 7.5
+    fixed_voltage = args.voltage_v is not None
+    if fixed_voltage and (not math.isfinite(args.voltage_v) or args.voltage_v <= 0):
+        parser.error("Voltage must be positive and finite")
+    args.num_envs, args.seed, args.segment_s = 1, 42, 6.
+    if not fixed_voltage:args.voltage_v = 7.5
     profile = load_runtime_profile()
     cfg = use_runtime_home(configure(args, "calibrated"))
+    if fixed_voltage:
+        robot = cfg.scene.entities["robot"]
+        robot.articulation.actuators = tuple(replace(act,
+            vin_range=(args.voltage_v,args.voltage_v), vin_drop_gain_range=(0.,0.),
+            vin_min=args.voltage_v) for act in robot.articulation.actuators)
     cfg.episode_length_s = 1e9
     cfg.events["reset_robot_joints"].params.update(position_range=(0.,0.))
     height = cfg.scene.entities["robot"].init_state.pos[2]
@@ -114,8 +127,15 @@ def main():
         control = ManualPolicy(env, sitstand, walking, profile)
         # Warm physics kernels with HOLD only, then return to a fresh paused pose.
         control.step(True)
+        if fixed_voltage:
+            for actuator in control.robot.actuators:
+                actual = torch.as_tensor(actuator._bam_model.actuator.vin)
+                torch.testing.assert_close(actual, torch.full_like(actual,args.voltage_v), atol=1e-6, rtol=0)
+            print(f"Verified effective BAM supply: {args.voltage_v:g} V fixed (sag disabled; no higher clamp)",flush=True)
         control.reset()
         model, data = env.sim.mj_model, mujoco.MjData(env.sim.mj_model)
+        if not np.isclose(model.body_mass.sum(),.870):
+            raise RuntimeError("Viewport did not load the calibrated 870 g model")
         data.qpos[:] = env.sim.data.qpos[0].cpu().numpy()
         mujoco.mj_forward(model, data)
         server = viser.ViserServer(host=args.host, port=args.port, label="XgoDuck manual simulation")
@@ -136,7 +156,8 @@ def main():
         handoff = server.gui.add_checkbox("Walking handoff after 1 s", initial_value=True)
         view = server.gui.add_dropdown("View", ("Oblique", "Side", "Front"), initial_value="Oblique")
         status = server.gui.add_markdown("")
-        server.gui.add_markdown("870 g total · 275 g head/neck · 7.5 V nominal\n\nDrag to orbit; scroll to zoom. Reset after a fall. Ideal IMU; automatic recovery is not modeled.")
+        supply = f"{args.voltage_v:g} V {'fixed supply' if fixed_voltage else 'nominal'}"
+        server.gui.add_markdown(f"Calibrated nominal model · 870 g total · 275 g head/neck · {supply}\n\nDrag to orbit; scroll to zoom. Reset after a fall. Ideal IMU; automatic recovery is not modeled. Hardware-failure dynamics have not yet been fitted.")
         for button, action in [(sit,"sit"),(stand,"stand"),(hold,"hold"),(reset,"reset"),(step,"step")]:
             button.on_click(lambda _event, action=action: operations.put(action))
 
