@@ -143,7 +143,10 @@ mode. These are the same 25 offset combinations exported by the model builder.
 | +5 | V16 | V17 | V18 | V19 | V20 |
 | +10 | V21 | V22 | V23 | V24 | V25 |
 
-Choose **Selected variant**, then an Oblique/Side/Front view to inspect it;
+ID labels start hidden. Click any part of a duck to select it and show only
+its label; selecting another duck hides the previous label. The sidebar
+**Selected variant** control also reveals that variant. Choose an
+Oblique/Side/Front view to inspect it;
 Overview shows all 26. Sit/Stand commands always apply to all variants for
 comparison. **Download selected configuration** exports the ID, offset,
 reference pose, mass targets, supply setting, runtime profile, and policy hashes

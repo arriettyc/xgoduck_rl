@@ -215,7 +215,25 @@ def main():
         if args.all_variants:
             for i,(v,(x,z)) in enumerate(zip(variants,grid)):
                 tile_labels.append(server.scene.add_label(f"/variant_ids/{v['id']}",tile_text(i,nominal_index),
-                    position=origins[i]+[0,-.23,.03],font_size_mode="screen",font_screen_scale=.8))
+                    position=origins[i]+[0,-.23,.03],font_size_mode="screen",font_screen_scale=.8,
+                    visible=False))
+        def reveal_label(index):
+            with server.atomic():
+                for i, label in enumerate(tile_labels):
+                    label.visible = i == index
+                    label.text = tile_text(i, index)
+
+        def select_duck(event):
+            index = event.instance_index if args.all_variants else 0
+            if index is not None and 0 <= index < len(variants):
+                selected.value = labels[index]
+                reveal_label(index)
+
+        for _body_id, handle in handles:
+            handle.on_click(select_duck)
+        if args.all_variants:
+            server.gui.add_markdown("Click a duck to show its ID. Only the selected duck's label is visible.")
+
         hashes = {"sitstand":hashlib.sha256(args.onnx.read_bytes()).hexdigest(),
                   "walking":hashlib.sha256(args.walking_onnx.read_bytes()).hexdigest()}
         @download.on_click
@@ -254,7 +272,7 @@ def main():
             for client in server.get_clients().values():set_camera(client)
         @selected.on_update
         def _(_event):
-            for i,label in enumerate(tile_labels):label.text = tile_text(i,labels.index(selected.value))
+            reveal_label(labels.index(selected.value))
             for client in server.get_clients().values():set_camera(client)
 
         next_step = time.monotonic()
