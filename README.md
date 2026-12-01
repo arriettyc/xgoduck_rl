@@ -77,6 +77,151 @@ uv sync
 
 On ARM machines (DGX Spark / GB10, Jetson), the first `uv sync` downloads a large CUDA wheel and uv's default 30 s HTTP timeout can abort it. Set `UV_HTTP_TIMEOUT=600` for that first sync.
 
+## Manual SitStand simulator
+
+```bash
+uv run python scripts/view_sitstand_live.py --host 0.0.0.0 --port 8082
+```
+
+Open `http://localhost:8082` (or the simulator machine's address). This is a
+live MuJoCo/BAM simulation with manual **Sit** and **Stand** buttons, pause,
+single-step, slow motion, camera controls, and **Reset upright**. It starts
+paused in default HOLD. Sit starts simulation; Stand becomes available after
+Sit. The walking handoff after one simulated second can be toggled. Falls do
+not automatically reset the robot.
+
+No robot connection or motion recording is used. It loads the calibrated
+870 g model, installed HOME, runtime action filters, and nominal 7.5 V settings
+with ideal IMU observations. Sit-to-stand preserves action history/filter state
+as the installed runtime does; switching to walking resets them. The cream,
+lemon, and charcoal palette is display-only. This viewport is not a replay of
+the low-voltage hardware capture and does not establish transfer reliability.
+
+Add `--voltage-v 6.6` for a fixed 6.6 V servo supply. This explicit override
+disables the approximate sag model and lowers its clamp to the requested
+voltage, so the inherited 7.0 V floor cannot boost a 6.6 V test. Initialization
+verifies the effective BAM voltage after a HOLD-only step. Without the flag,
+the existing 7.5 V nominal supply and sag settings remain in use. The model is
+still the calibrated nominal mass model, not a dynamics fit to the recorded
+hardware failure.
+
+To keep the viewport alive after a terminal/tool session ends, launch it as a
+supervised user service from the repository root:
+
+```bash
+systemd-run --user --unit=xgoduck-manual-viewport \
+  --working-directory="$PWD" \
+  --property=Restart=on-failure --property=RestartSec=3 \
+  "$PWD/.venv/bin/python" "$PWD/scripts/view_sitstand_live.py" \
+  --host 0.0.0.0 --port 8082
+```
+
+Manage an existing service with `systemctl --user status`, `restart`, or `stop`
+followed by `xgoduck-manual-viewport`. This transient service survives the
+launching session and restarts on failure; it is not installed for automatic
+startup after a reboot. Avoid launching a second viewer on the same port.
+
+### Compare 25 CoM variants and hardware candidate V26
+
+```bash
+uv run python scripts/view_sitstand_live.py \
+  --host 0.0.0.0 --port 8083 --voltage-v 6.6 --all-variants
+```
+
+The viewport runs 26 independent physics worlds with the same initial
+joint/orientation state and shared manual commands. For V01–V25, the main head body's CoM
+is different in each world; masses, geometry, intrinsic inertia, policies,
+filters, and voltage stay the same. Labels show stable IDs and torso X/Z
+offsets in millimetres. **V13 is the nominal model**, including in single-model
+mode. These are the same 25 offset combinations exported by the model builder.
+
+| Head X / Z (mm) | −10 | −5 | 0 | +5 | +10 |
+|---|---|---|---|---|---|
+| −10 | V01 | V02 | V03 | V04 | V05 |
+| −5 | V06 | V07 | V08 | V09 | V10 |
+| 0 | V11 | V12 | **V13** | V14 | V15 |
+| +5 | V16 | V17 | V18 | V19 | V20 |
+| +10 | V21 | V22 | V23 | V24 | V25 |
+
+ID labels start hidden. Click any part of a duck to select it and show only
+its label; selecting another duck hides the previous label. The sidebar
+**Selected variant** control also reveals that variant. Choose an
+Oblique/Side/Front view to inspect it;
+Overview shows all 26. Sit/Stand commands always apply to all variants for
+comparison. **Download selected configuration** exports the ID, offset,
+reference pose, mass targets, supply setting, runtime profile, and policy hashes
+as JSON for later candidate selection. It does not record motion or start
+training. Visual similarity alone does not establish a hardware dynamics fit.
+**V26 is an experimental hardware sensor-filter candidate**, using V13's nominal
+CoM and the measured gyro EMA (0.5) and joint-velocity EMA (0.4), referenced to
+100 Hz. It evaluates those filters at 50 Hz policy times using source-time
+exponent scaling, preserving history across Sit→Stand→Walk. Reset clears the
+filter state. Gravity remains ideal; the runtime accelerometer correction and
+complementary gravity estimator are not yet modeled. Physics, masses, and
+actuator strength are unchanged. No fall trajectory or external force is imposed.
+
+**V26 is not a verified hardware-failure patch and is not ready for training.**
+The offline 6.6 V test still stands successfully. This isolates a known sensor
+processing gap, but does not identify the cause of the failed hardware ascent.
+Its downloaded configuration includes these limitations. Run the reproducible
+summary-only check with:
+
+```bash
+uv run python scripts/check_sitstand_hardware_candidate.py
+```
+
+To record the same offline test (V26 side/oblique MP4 at 25 fps, state trace
+at 50 Hz, and JSON summary), use:
+
+```bash
+uv run python scripts/check_sitstand_hardware_candidate.py \
+  --record-dir logs/evaluation/v26_recorded_1130
+```
+
+The recording renders the actual GPU states using forward kinematics; it does
+not run a separate CPU simulation. The 2026-11-30 recorded trial also stood
+successfully; see `reports/sitstand_v26_recording_1130.json`.
+
+Run repeated V26 trials without changing physics or voltage:
+
+```bash
+uv run python scripts/repeat_sitstand_v26.py --fresh-trials 5 --continuous-trials 15
+```
+
+This saves all 50 Hz traces and a per-trial summary. It renders a video from
+the actual saved states of the first failed ascent or post-handoff tip; if no
+failure occurs, it records the trial with the highest tilt and labels that
+selection in the summary. Fresh resets use the same seed; continuous cycles
+preserve physical state between commands. These are simulation repeatability
+checks, not estimates of hardware failure probability. The 2026-11-30 run
+completed all 20 ascents without a failure; maximum Stand tilt was 6.87°.
+See `reports/sitstand_v26_repeated_1130.json`.
+
+The running comparison service is `xgoduck-variants-viewport`.
+
+## Recovered SitStand training initializer
+
+The installed 1250-derived ONNX actor can be reconstructed as a trainable
+PyTorch network and paired with the public Microduck 2250 critic:
+
+```bash
+PYTHONPATH=scripts uv run python scripts/recover_sitstand_actor.py
+```
+
+This requires the local source ONNX, Microduck checkpoint bundle and native
+capture referenced in `training_plan_1120.md`. It writes a local warm-start
+checkpoint under `logs/warm_starts/`, verifies ONNX parity, actual target reset
+observations, gradients and strict reload, and performs no training updates.
+The script refuses to overwrite an existing checkpoint; use a new `--out`
+directory when repeating it.
+
+Load with `mjlab_microduck.actor_recovery.load_recovered_warm_start` on a new PPO
+algorithm. This restores the recovered actor's frozen normalization and fresh
+optimizer state; ordinary runner resume does not restore that normalization
+rule. The borrowed critic requires value validation/refitting for the new task.
+See [training plan](training_plan_1120.md) and
+[validation report](reports/sitstand_actor_recovery_1130.json).
+
 ## Train
 
 From the repository root:

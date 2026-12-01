@@ -1,26 +1,34 @@
-# XgoDuck SitStand training plan — 2026-11-20
+# XgoDuck SitStand training plan — created 2026-11-20, updated 2026-11-30
 
 ## Objective
 
-Train reliable stand → sit → stand transitions on the measured XgoDuck hardware, without falling backward or requiring sustained actuator overload. The default standing position currently holds on hardware; descent and ascent fail with the heavier head/rear assembly.
+Fine-tune the existing SitStand actor into **one policy** that retains upright hold, stand → sit, seated hold, and sit → stand, while extending **Stand** to recover from back-down, face-down, side-down, tangled/folded-leg, and varied-neck starting poses. Do not train a separate GetUp policy or 26 independently trained policies. Use the measured XgoDuck hardware model and physically plausible domain randomization to improve transfer without depending on exact reproduction of one recorded failure.
+
+Keep the actor's existing 61-observation / 14-action interface and command encoding where possible: **0 = Stand/recover, 1 = Sit**. Mouth remains outside the 14-action policy. Fallen-pose episodes request Stand; normal upright episodes exercise both commands. Hardware deployment requires runtime recovery routing and timeout changes as well as a successful learned policy.
 
 ## Progress and next action
 
 - [x] Review local SitStand configuration, robot physics, inference conventions, and upstream Microduck reference.
 - [x] Record hardware measurements: **870 g total**, **275 g complete head + neck**, **100 g battery**.
-- [x] Confirm that head geometry and battery mounting position are intended to match this repository's setup.
+- [x] Confirm intended head geometry and battery mounting position.
 - [x] **1. Update and validate the nominal mass model** (provisional lumped trunk/battery allocation).
-- [x] **2. Evaluate the bundled existing policy on the calibrated model** (simulation baseline and runtime source audit).
-- [x] Build the first calibrated MuJoCo scenes, installed-HOME task, and paired head-CoM sweep (2026-11-28).
-- [x] Capture a physical sit/stand attempt and locate a pre-handoff divergence (2026-11-30).
-- [x] Verify installed policy hashes, activate native policy logging, and validate it with torque off (2026-11-30).
-- [ ] **2b. Resolve the remaining sim-to-hardware mismatch — NEXT:** align action-history semantics and reproduce the natively captured seated state/observations and voltage in simulation; retain sit mechanics and investigate before training.
-- [ ] 3. Establish a stable XgoDuck seated target and feasible transition.
-- [ ] 4. Fine-tune nominal SitStand transitions.
-- [ ] 5. Adjust transition rewards only where diagnostics show a conflict.
-- [ ] 6. Add robustness and validate deployment on hardware.
+- [x] **2. Evaluate the bundled existing policy on the calibrated model** and audit the installed runtime.
+- [x] Build calibrated MuJoCo scenes, installed-HOME task, and 25 head-CoM variants.
+- [x] Capture the complete native failed ascent at 6.5–6.6 V; verify installed ONNX/input/action parity.
+- [x] Add experimental V26 gyro/velocity filtering; record an offline test and 20 repeated tests at 6.6 V. **No failed ascent reproduced.**
+- [x] Agree to extend the existing SitStand policy with fallen-pose recovery and simulated hardware domain randomization (2026-11-30).
+- [x] Recheck public LuwuDynamics checkpoint availability (2026-11-30); no trainable XgoDuck checkpoint found in the checked source branch, tags, or releases.
+- [x] Recover and verify the installed `model_1250.pt`-derived actor; borrow the Microduck `model_2250.pt` critic with a fresh Adam optimizer.
+- [ ] **NEXT: implement recovery resets/rewards and the mixed curriculum, then validate/refit the borrowed critic before substantial actor updates.** Do not evaluate or select the newer ONNX as an initializer.
+- [ ] Continue sim-to-hardware identification alongside task development, using the native trace to constrain actuator/sensor/contact uncertainty.
+- [ ] **3. Implement physically valid fallen-pose resets, a mixed reset curriculum, and recovery-compatible termination rules.**
+- [ ] **4. Fine-tune one shared SitStand/recovery policy on one GPU**, retaining normal SitStand episodes.
+- [ ] **5. Add recovery rewards and monitor old-behavior regressions.**
+- [ ] **6. Expand domain randomization, validate each pose family, and adapt runtime routing/handoff before hardware trials.**
 
-Status: **the first calibrated MuJoCo model build and head-CoM sensitivity sweep are complete**. All 25 variants passed 800/800 endpoint transitions, but transitions remain fast and the hardware backward fall is not reproduced. The battery's separate inertial contribution remains unresolved and is represented through a provisional lumped trunk model. This build did not train a policy, change sensor calibration, or command hardware.
+**Current status:** actor reconstruction and the Microduck-critic warm-start checkpoint are complete and validated. Recovery-task implementation, critic refitting and PPO training have **not started**. V01–V25 are CoM sensitivity hypotheses; V26 adds partial sensor filtering to nominal physics. None is a verified hardware-failure fit. The repeated V26 check had 20/20 valid seated starts and successful ascents (5 fresh resets, 15 consecutive cycles), with maximum Stand tilt 6.87°; see [results](reports/sitstand_v26_repeated_1130.json).
+
+**Updated training gate:** exact reproduction of the old failed ascent is no longer an absolute prerequisite for a simulation curriculum experiment. Before that experiment, require actor parity, valid reset states, plausible actuator/contact limits, runtime-aligned observation/action conventions, and a preserved nominal baseline. Continue fitting/validating against hardware data in parallel; simulator recovery success alone does not authorize deployment or establish transfer. The provisional trunk/battery CoM and inertia remain uncertain.
 
 ## 1. Update and validate the mass model
 
@@ -148,7 +156,7 @@ git clone --depth 1 --branch v0.3.6 https://github.com/LuwuDynamics/xgoduck_runt
 - [ ] Compare hardware target versus measured encoder trajectories, pitch/rate, and voltage/load through descent and ascent. Determine whether joint tracking fails before or after backward tipping.
 - [ ] Replay runtime IMU/velocity filtering against simulation or recorded sensor data. The nominal evaluation's ideal gravity and training observation delays do not reproduce the full runtime sensor pipeline.
 - [ ] Sweep plausible rearward trunk CoM and pitch inertia around the provisional calibration to test whether the unmeasured rear mass distribution explains tipping. Keep this diagnostic sweep separate from the nominal production model.
-- [ ] Select changes based on reproduced failures. Include transition speed/impact metrics in subsequent acceptance criteria; endpoint success alone hides fast descent. Obtain the corresponding trained `.pt` before PPO warm-start fine-tuning; the ONNX is sufficient for evaluation only.
+- [ ] Use measured failures and sensitivity tests to constrain model changes, with speed/impact metrics as well as endpoint success. Under the updated recovery plan, continue identification alongside curriculum development rather than requiring an exact failure reproduction first. PPO requires a trainable actor: obtain a matching `.pt` or reconstruct the ONNX actor with verified parity, deliberate critic initialization and fresh optimizer state (stage 4); the exported ONNX is not itself a resumable PPO checkpoint.
 
 The calibrated mass change alone **did not reproduce the hardware failure**. Do not conclude that mass/CoM calibration is physically complete or that reward tuning is already sufficient. Revisit stage 3 targets using these diagnostics rather than assuming the inherited target necessarily makes the learned policy fall.
 
@@ -291,11 +299,11 @@ See [build and sweep report](reports/sitstand_model_build_1128.json) and
 are local in `model_variants/xgoduck_sitstand_1128/`; full sweep traces are in
 `logs/evaluation/sitstand_com_1128/`. No training or hardware changes occurred.
 
-## 3. Establish a stable seated target and feasible transition
+## 3. Establish valid seated and fallen-pose starting states
 
 ### Physical failure captured — 2026-11-30
 
-Training remains paused. A user-authorized sit-then-stand test on runtime
+Historical diagnostic status (before the updated recovery-training decision above): training remained paused. A user-authorized sit-then-stand test on runtime
 0.3.6 captured 391 unique MCU snapshots at approximately 37 Hz through the
 status API. The user confirms the robot was untouched until tipping/catch.
 Sit settled enough to initiate stand in this attempt. Stand failed, and the
@@ -446,7 +454,7 @@ physical orientation are not independently identified, so this does not justify
 applying an IMU offset. A further confirmed mismatch is that installed runtime
 preserves raw previous actions and EMA state on sit-to-stand; the simulation
 cycle wrapper resets them at command segments with walking handoff enabled.
-Correct/test this replay difference offline before fitting mass/inertia.
+The later manual viewport and repeated V26 tests preserve this history correctly; the older cycle wrapper remains a distinct baseline. Continue comparing state/observations before fitting mass/inertia.
 Single-input ONNX counterfactuals still propose folded knees after zeroing
 history, so history reset alone is not established as the cause.
 
@@ -469,17 +477,27 @@ Investigate weight transfer before deep folding on descent and before leg extens
 
 After selecting a pose, remeasure settled seated height and update pose rewards, composite rewards, reset targets, and command height targets consistently.
 
-**Completion gate:** stable seated hold under modest reset noise and a feasible rise within modeled actuator limits.
+### Fallen-pose curriculum — planned, not implemented
 
-## 4. Fine-tune nominal SitStand transitions
+1. Preserve easy episodes: default standing, seated hold, normal descent/ascent, then moderately tipped seated poses.
+2. Add settled left-side and right-side poses, then back-down and face-down poses. Keep distinct pose-family labels and evaluation sets.
+3. Expand to plausible folded/asymmetric legs and varied neck pitch/yaw/roll, including combinations. Sample within mechanical limits; do not interpret “twisted neck” as self-intersection or joint-limit violation.
+4. Generate reset states through short physical settling rollouts rather than placing intersecting meshes below the floor. Validate contacts, finite state, penetration tolerance, root height, and joint limits; record the settling actuation convention. Initialize policy/filter/action-history state consistently after settling.
+
+Begin with a provisional 80% ordinary SitStand / 20% easy recovery episode mixture. Increase recovery coverage only after progress, retaining at least 30% ordinary behavior episodes. Fractions are initial experiment settings, not validated choices. Use Stand throughout fallen recovery episodes; exercise Sit from ordinary upright/standing conditions, not an arbitrary back-down start.
+
+Audit inherited termination conditions before training. A low torso, large tilt, or normal body-floor contact must not immediately terminate an intended fallen reset. Retain joint limits and invalid-state checks, and terminate timed-out or physically unacceptable recovery attempts. Treat legitimate body contacts during recovery separately from excessive impact or exploiting joint hard stops.
+
+**Completion gate:** each reset family settles into valid, reachable configurations; fallen states survive initialization; nominal SitStand behavior remains evaluable; no pose requires impossible actuator strength or artificial support.
+
+## 4. Fine-tune one SitStand policy with recovery capability
 
 ### Offline checkpoint compatibility comparison — 2026-11-23
 
 **Scope:** public upstream Microduck SitStand `model_2250.pt` from bundle
 `microduck_sitstand/vfhxgrum_2250`, compared with the current registered
 `Mjlab-SitStand-Flat-XgoDuck` task. This is not LuwuDynamics' missing XgoDuck
-`model_1250.pt`. Hardware diagnostics remain postponed until after November 26;
-this comparison performs network inference and environment construction/reset
+`model_1250.pt`. This historical compatibility comparison performed network inference and environment construction/reset
 only, with no physics stepping, training, or robot access.
 
 **Result: both actor and critic are tensor-compatible and load strictly.**
@@ -564,61 +582,150 @@ Files and reproducibility:
 .venv/bin/python scripts/check_sitstand_checkpoint_compatibility.py --bundle-dir logs/checkpoint_compatibility/microduck_sitstand_vfhxgrum_2250
 ```
 
-### Planned training experiment
+### Latest public XgoDuck checkpoint check — 2026-11-30
 
-Use an isolated XgoDuck SitStand experiment. Select the initializer after the
-pending diagnostics: recover the XgoDuck actor from ONNX with a fresh critic,
-or use the compatible public Microduck actor/critic pair above as an alternative.
-The original trained XgoDuck `.pt` is still unavailable. Preserve the selected
-actor's normalization and validate/refit its critic. Reset optimizer and
-training/curriculum counters deliberately. Ordinary resume restores optimizer
-state and curriculum progress and can immediately activate mature disturbance
-and penalty stages.
+Checked [LuwuDynamics/xgoduck_rl](https://github.com/LuwuDynamics/xgoduck_rl), the source repository configured as this checkout's `upstream`, using the GitHub API and README:
+
+| Checked source | Result |
+|---|---|
+| Default branch | `main`, commit `a4c78aacd5eaa724cf246fe12d24bfe1e837fa50` (2026-11-09 UTC) |
+| Recursive current source tree | No `.pt` / `.pth` checkpoint or checkpoint download bundle found; tree response was not truncated |
+| Published branches | `main` only |
+| Tags | None |
+| GitHub releases/assets | None |
+| README | Explicitly excludes training checkpoints/logs from the source release; `logs/rsl_rl/.../model_*.pt` examples describe locally produced files |
+
+Pinned [README/source](https://github.com/LuwuDynamics/xgoduck_rl/tree/a4c78aacd5eaa724cf246fe12d24bfe1e837fa50), [branches](https://github.com/LuwuDynamics/xgoduck_rl/branches), [tags](https://github.com/LuwuDynamics/xgoduck_rl/tags), and [releases](https://github.com/LuwuDynamics/xgoduck_rl/releases). This is a check of these public locations on this date, not proof that no author-held/private or separately hosted checkpoint exists. The runtime ONNX metadata's `model_1250.pt` filename is not a public checkpoint download. No new XgoDuck training checkpoint was downloaded or loaded.
+
+### Runtime repository follow-up — 2026-11-30
+
+Checked [LuwuDynamics/xgoduck_runtime_arduino](https://github.com/LuwuDynamics/xgoduck_runtime_arduino), default branch `master`, revision `c6457d288dd3a9b2869747665000f0164d61cc0c`. Latest release is [v0.3.9](https://github.com/LuwuDynamics/xgoduck_runtime_arduino/releases/tag/v0.3.9), published 2026-11-26 UTC. Inspected all distinct current branch trees, release asset listings, and the latest `xgoduck_ai.zip` App Lab source package (408 entries, 42,237,839 bytes; official SHA-256 verified). No `.pt` / `.pth` / `.safetensors` training checkpoint was found in those trees or source ZIP, and no standalone training checkpoint is listed among releases. The large ARD/offline-installer internals were not inspected; this is not a claim about all archive internals or private checkpoints.
+
+**A newer SitStand actor is public**, and must not be confused with the installed actor used for our failure trace and V26 tests:
+
+| Actor | ONNX metadata training checkpoint | ONNX SHA-256 |
+|---|---|---|
+| Installed v0.3.6 / evaluated baseline | `model_1250.pt`, run dated 2026-10-29 | `0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d` |
+| Latest v0.3.9 | `model_2999.pt`, run dated 2026-11-18 | `d0d98b675841be8d6eb0bf3b3155c61687390adb7f234f7f0bae063c771b5d59` |
+
+The latest ONNX graph and learned MLP parameters differ; this is not merely a filename or metadata change. Its recorded HOME includes knees −2°/+2° and ankles +20°/−20°, consistent with the installed runtime HOME we measured. Packaged ONNX bytes match the current repository file. The `model_2999.pt` reference is a training-machine path inside ONNX metadata, not a downloadable trainable checkpoint. No critic/optimizer state was found. See [availability and ONNX comparison report](reports/runtime_checkpoint_availability_1130.json).
+
+**User decision superseding the earlier proposed A/B test:** do **not** evaluate the newer ONNX. Use the installed v0.3.6 / `model_1250.pt`-derived actor as the fixed initializer. The latest export is provenance information only; it is not the selected warm start. No latest-actor rollout/performance evaluation has been performed.
+
+### Selected initializer: the model_1250-derived XgoDuck SitStand actor
+
+- [x] Reconstruct the installed v0.3.6 ONNX actor in a differentiable PyTorch module, including normalization and activation semantics. Preserve installed HOME, joint order, observation slots, action scale, and previous **raw** action semantics. Pin ONNX SHA-256 `0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d`.
+- [x] Verify the reconstructed actor versus that original ONNX on saved native inference inputs, nominal simulated observations, and sampled fallen-pose observations. Record maximum error and tolerance; do not begin PPO updates until parity passes. Existing ONNX/native parity does not itself verify this new reconstruction.
+- [x] Save a new trainable warm-start checkpoint with provenance: source ONNX hash, graph/module mapping, normalization, task configuration, and HOME. Label it **recovered actor from model_1250 export**, not the original `model_1250.pt`. Actor reconstruction does not recover the original critic, optimizer, exploration distribution, or training state.
+- [x] Per the user's choice, initialize the **74-input critic from public Microduck `model_2250.pt`**, including its own normalizer, and create a **fresh Adam optimizer**. Verify strict loading, observation ordering, finite values/gradients and safe checkpoint reload. No donor actor or optimizer state is transferred.
+- [ ] Validate/refit that borrowed critic against returns from the expanded XgoDuck task before substantial actor updates. Similar network shapes do not establish correct value estimates for another robot, actor or reward/task distribution.
+- [x] Initialize a fresh exploration standard deviation of **0.2 rad per action** (an explicit initial choice, not recovered from ONNX). Preserve the recovered actor normalizer frozen; any later normalization adaptation requires an explicit behavioral-drift check. Save iteration/additional-iteration counters at zero; future training must also start environment/curriculum counters at zero.
+
+### Completed actor recovery and borrowed-critic checkpoint — 2026-11-30
+
+Artifact: `logs/warm_starts/sitstand1250_microduckcritic_1130/recovered_actor1250_microduckcritic2250.pt` (ignored by Git), SHA-256 `8ec51d094883d9999aa3df81d3f3942367fcb1fe3033b8f3d41c93f967818944`. The matching JSON provenance sits alongside it. The source Microduck checkpoint hash is `94a9519a9192c27b363d7dac6aa95f7b707d298e337a06e0bac9d4bf68a65d28`.
+
+| Validation inputs | Count | Maximum absolute actor-output difference versus installed ONNX |
+|---|---:|---:|
+| Synthetic inputs including varied fallen gravity orientations | 1,024 | 1.19e-6 |
+| Captured native failed-stand inference inputs | 281 | 2.38e-7 |
+| Actual calibrated installed-HOME simulator reset observations | 2 | 9.69e-8 |
+
+All 1,307 inputs passed `rtol=1e-4`, `atol=1e-5`. Strict actor/critic checkpoint reload, nonzero finite MLP gradients, frozen actor-normalization behavior, unchanged donor critic tensors and empty optimizer state passed. No optimizer update, physics rollout, newer-ONNX evaluation or hardware action was performed. Critic fit for the expanded task is **not validated**. See [recovery report](reports/sitstand_actor_recovery_1130.json).
+
+Reproduce into a new output directory (existing checkpoint files are not overwritten):
+
+```bash
+PYTHONPATH=scripts .venv/bin/python scripts/recover_sitstand_actor.py \
+  --out logs/warm_starts/sitstand1250_microduckcritic_recheck
+```
+
+**Loading requirement:** use `mjlab_microduck.actor_recovery.load_recovered_warm_start(algorithm, checkpoint_path)` on a freshly constructed PPO algorithm. It uses weights-only loading, strict actor/critic loading, a fresh optimizer state, and explicitly restores frozen actor normalization. Standard runner resume is not the selected loading path. The ONNX stores the normalization mean and effective divisor, but not original sample counts or exploration statistics: reconstructed `_std = divisor - eps`, `_var = _std²`, count zero, with updates disabled. The normalizer's freeze flag is not a state-dict tensor, so omitting this loader would silently discard that protection.
+
+### Additional training budget and requested comparison
+
+Interpret “1700-ish steps” as **additional PPO training iterations**, since `model_1250.pt` and `model_2999.pt` use iteration labels, not individual physics timesteps. The initial target is **1,749 additional PPO iterations** (1250 → 2999 in source-relative labeling), with intermediate evaluation every 100–250 iterations. One iteration contains many parallel-environment rollout steps and optimizer minibatch updates; report actual environment transitions and wall time too.
+
+For an actor-only warm start, the new adaptation run begins at iteration/curriculum zero. Record `source_iteration=1250` and `additional_iterations` separately; do not set the new curriculum counter to 1250 or label recovered weights as an original checkpoint. Save intermediate checkpoints and stop to diagnose nonfinite updates or major ordinary-SitStand regression instead of running out the budget blindly.
+
+The requested endpoint comparison is our fine-tuned model versus the **actual trainable `model_2999.pt`**, if it becomes available. That comparison is currently blocked by the missing original checkpoint. Do not silently substitute evaluation of the newer ONNX, which the user declined. Meanwhile compare our checkpoints against the unchanged **1250-derived baseline** on paired ordinary SitStand and held-out recovery pose families. Report that the 2999 comparison is pending, not completed. Similar iteration labels alone do not establish matched training conditions, especially with the expanded recovery curriculum, borrowed critic and fresh optimizer.
+
+### One-GPU training experiment
+
+Use an isolated experiment configuration derived from the existing calibrated, installed-HOME **SitStand** task. The resulting **single actor** serves Sit, Stand, and fallen recovery. A separate training configuration/run name is allowed for reproducibility; a separate deployed GetUp network is not the selected approach.
 
 | Setting | Initial experiment |
 |---|---|
-| Terrain | Flat |
-| Head commands | HOME; preserve command observation slots |
-| Push disturbances | Disabled |
-| Mass/CoM randomization | Narrow, centered on calibrated values |
-| PPO learning rate | 1e-4, initially constant; compare 5e-5 if unstable |
-| Entropy coefficient | Initial proposal 0.003; adjust from exploration behavior |
-| Target ramp | Compare existing 2 s with 3 s; lengthen command dwell accordingly |
-| Reset/command coverage | Both transition directions and both resting postures |
-| Evaluation interval | Every 100–250 iterations |
+| Policy interface | Existing actor 61 → 14; retain critic 74 inputs initially, verify actual configured layouts |
+| Terrain | Flat initially |
+| GPU/job count | One PPO training job / one shared actor, with many parallel simulation environments |
+| Capacity check | 64 environments, 5 iterations for configuration smoke; then profile 256–512 and increase only within measured memory/throughput limits |
+| Episode mixture | Ordinary holds/descent/ascent plus curriculum fallen Stand starts; preserve at least 30% ordinary episodes |
+| Head/neck | HOME in preserved baseline episodes; varied physically valid neck states in recovery episodes |
+| Disturbances | Disabled initially; add later after unassisted recovery works |
+| Physical randomization | Narrow, plausible uncertainty first; expand through stage 6 |
+| PPO learning rate | Initial proposal 1e-4; compare 5e-5 if actor drift is excessive |
+| Exploration | Initialize a fresh, modest distribution; initial entropy-coefficient proposal 0.003, review observed actions |
+| Actor preservation | Track KL/output drift and behavior metrics on nominal states; consider reference-policy regularization there, not imitation of the old actor on fallen states |
+| Episode length | Allow several seconds for recovery and sustained standing; determine from measured recovery trajectories rather than the runtime's current 1 s timeout |
+| Training budget | Initial target: 1,749 additional PPO iterations after parity, critic initialization and smoke checks |
+| Evaluation | Fixed per-pose-family held-out set every 100–250 iterations against the 1250-derived baseline, plus nominal regression and walking handoff checks; no newer-ONNX evaluation |
 
-Run a 64-environment, 5-iteration configuration smoke test before a longer run. Determine run length from transition success, not a preset iteration budget. Slowing an unstable transition alone does not fix balance.
+Randomized environments feed the **same policy update**. Do not train one network per V01–V26 or give each variant a different deployment actor. The 26 variants are diagnostic evaluation cases, not automatically the training distribution. V26's filter constants must be integrated explicitly if selected; a viewport variant does not silently change the training task.
 
-**Completion gate:** reliable nominal descent and ascent, stable endpoint holds, and no persistent excessive actuator effort.
+**Completion gate:** trainable actor parity, finite smoke run, learned recovery progress across curriculum families, retained ordinary SitStand performance, and no persistent actuator overload or hard-stop exploitation. No training run is performed by this document update.
 
-## 5. Adjust transition rewards only where necessary
+## 5. Recovery rewards and preservation of ordinary SitStand
 
-Start with corrected mass and pose targets while preserving existing reward signs. Change reward structure only when diagnostics identify a conflict:
+Extend rewards deliberately; do not assume the ordinary seated-to-standing pose interpolation is suitable for a back-down reset.
 
-- Reduce joint-pose tracking pressure during transitions if interpolation prevents the necessary weight shift; retain endpoint accuracy.
-- Consider direction-specific references if ascent and descent need different motion paths.
-- Allow useful transient forward inclination while rewarding quiet, upright endpoints.
-- Keep rise-speed and torque-rate penalties light until ascent is reliable; introduce stronger smoothing afterward.
-- Add phase-aware backward-tip pressure if rearward collapse remains an exploit.
-- Verify that penalty reward contributions have the intended sign.
+- Under **Stand**, reward progress toward upright torso orientation and standing height, then stable supporting-foot contact, low base velocity and a sustained balanced endpoint. Permit intermediate body contacts and non-monotonic height/orientation when needed for rolling or weight transfer; do not demand full-height standing immediately from the floor.
+- Apply tight default-pose tracking primarily near the standing endpoint. Do not force every joint through the old straight-line SitStand transition throughout recovery.
+- Preserve **Sit** rewards and ordinary descent/ascent coverage. Check that rewards for recovery do not make the policy refuse sitting or stand up without a Stand command.
+- Penalize excessive joint velocity, violent impacts, excessive effort, and persistent pressure against joint hard stops. Introduce smoothing/effort penalties gradually enough to avoid preventing initial recovery. Monitor contact impulses at physics resolution where available.
+- Use phase-aware success shaping or a latched stable-standing bonus to avoid reward farming by bobbing/rolling. Require a sustained endpoint (initial proposal: 1 s with tilt below 15°, low base speed, appropriate height and supporting feet; validate height thresholds for the calibrated model).
+- Verify reward signs, scale contributions and termination interactions. Monitor each pose family, seated retention, command compliance, time to stand, impacts and effort separately from aggregate reward.
 
-Compare each change against the calibrated nominal baseline using separate descent/ascent metrics.
+Curriculum/phase bookkeeping may be privileged training state, but must not quietly add unavailable actor inputs or require a second deployed policy.
 
-## 6. Add robustness and validate hardware
+## 6. Domain randomization, evaluation, and hardware deployment
 
-Widen physically consistent head and trunk/battery uncertainty around the calibrated values, then add measured voltage/delay variation, mild leaned-back seated starts, small backward disturbances, and head movement. Initial sensitivity sweeps may include head/neck assembly masses around 250–290 g; this is an exploratory range, not a measurement confidence interval. Evaluate mass combinations with explicit, consistent total-mass accounting.
+### Randomize simulated hardware properties
 
-Adapt current upstream Microduck's seated backward-tip events, head-command disturbances, and leaned-back neck-strain penalty only after nominal transitions work. Retune disturbance magnitudes and torque scales for HLS1910 hardware rather than copying XL330 values directly.
+“Hardware domain randomization” means varying hardware properties **inside simulation**, not randomly changing servo registers or calibration on the physical duck. Center nominal mass accounting on 870 g total / 275 g head+neck, and use measured traces to bound uncertainty. The battery's 100 g is already part of total mass; do not add it again.
 
-Reference: https://github.com/pollen-robotics/microduck_rl/blob/develop/src/mjlab_microduck/tasks/microduck_sitstand_env_cfg.py
+| Randomized property | Constraints and rollout |
+|---|---|
+| Mass, head/trunk CoM, inertia | Start narrow around the calibrated model; keep inertias positive and consistent with mass/shape changes. Explain total-mass changes or hold total fixed through explicit mass accounting. Neck/head assembly uncertainty is not the same as assigning its mass to one link. |
+| Motor response and voltage | Use plausible HLS1910 response/strength uncertainty and loaded supply variation, including 6.5–6.6 V evaluation. Voltage and torque-speed limits must remain physically coupled through BAM; do not independently stack arbitrary voltage and strength weakening to force a fall. Firmware KD mapping remains unresolved. |
+| Delay, backlash, joint friction | Center on measured timing and modeled gear play; widen after sensitivity checks. A chosen randomization range is an assumption until measured/validated. |
+| Foot/body contact friction | Include representative floors and realistic body contacts; prevent unrealistic sticky head/body support or hard-stop bracing from dominating recovery. |
+| Sensors | Gyro/velocity filtering, observation latency, noise and plausible IMU bias/misalignment. Include the full complementary gravity-estimator/accelerometer-correction path when implemented. V26 currently omits that path and approximates EMA at 50 Hz. |
+| Starting states | Side/back/belly orientation, plausible leg configurations, neck poses and small residual velocities, with physical settling and separate coverage counts. |
 
-Measure stand hold, descent, sit hold, and ascent separately. Select checkpoints by success rate, endpoint tilt, transition time, tracking error, and actuator effort rather than aggregate reward alone.
+Increase randomization gradually; do not let extreme sampled robots hide lack of progress on the measured nominal model. Head-CoM V01–V25 remain sensitivity cases, and V26 remains a partial filtering case, not a hardware-fitted model. Keep fitting actuator/observation/contact assumptions to the recorded native ascent and validate changes against held-out hardware data when available.
 
-Proposed acceptance targets:
+### Evaluation and acceptance
 
-- At least 99% success in each direction across 1,000 randomized simulation trials, with evaluation conditions recorded.
-- Exported ONNX behavior consistent with checkpoint evaluation.
-- Twenty consecutive supported hardware sit↔stand cycles without backward falls or sustained overload.
+Maintain fixed validation splits separate from curriculum training resets. Report ordinary stand hold, descent, sit hold, ascent, back-down recovery, face-down recovery, both side recoveries, and folded/asymmetric-leg/neck combinations separately. Measure stable success, time to stand, peak tilt/rate, impacts, tracking error, actuator effort, limit contacts and walking handoff. Do not hide a failed pose family behind an aggregate score.
+
+Proposed simulation targets, subject to validated physical thresholds:
+
+- Retain at least 99% ordinary SitStand transition success over 1,000 randomized evaluation trials, and no material regression against the unchanged installed actor on paired nominal cases.
+- Target at least 95% recovery success **within each** major pose family over at least 200 held-out starts per family, with sustained stable standing and recorded randomization settings. These are goals, not achieved results.
+- Validate low-voltage, delayed/weak-response and uncertain-CoM slices separately; distinguish incomplete recovery from a post-handoff walking failure.
+- Verify exported ONNX against the trained actor and evaluate the exported closed-loop action/filter path. Save model/config hashes and per-family results.
+
+### Runtime changes required before hardware tests
+
+The current runtime routes fallen poses to a separate GetUp model, restricts ordinary SitStand entry while recovery is active, and ends Stand after about 1 s. Replacing the ONNX file alone cannot enable this plan.
+
+- [ ] Route permitted fallen **Stand/recovery** inference to the fine-tuned SitStand actor, rather than the old separate GetUp actor. Audit entry gates, policy/history resets and current fall handling.
+- [ ] Replace the fixed 1 s Stand handoff with validated stable-standing detection and a bounded recovery timeout. Allow the learned recovery enough time, then hand off to the existing walking policy only when stable.
+- [ ] Separate expected fallen starting states from emergency faults. Preserve torque/communication/voltage protection and operator abort; do not globally disable safety checks to bypass recovery gating.
+- [ ] Test command/history/filter semantics and runtime routing in shadow/offline playback before operator-supervised powered tests.
+
+Hardware acceptance remains a distinct gate: begin with controlled supported attempts at adequate charge, then test each recoverable pose family with operator readiness. Record native dynamics and loaded voltage, stop on excessive load/impact, and assess ordinary SitStand regression. The earlier target of twenty consecutive ordinary sit↔stand cycles remains a proposed regression check, **not** a substitute for recovery-family validation. This plan update does not command hardware or deploy a policy.
 
 ## Completion log
 
@@ -633,3 +740,8 @@ Proposed acceptance targets:
 | 2026-11-30 | Activated native logging with user approval; corrected contention losses; validated 801 feedback events and 385 actual shadow inferences against feedback/filter math and ONNX with torque off. | Operator readiness, then a native-logged physical SitStand attempt; monitor timing effects. |
 | 2026-11-30 | Powered attempt stayed standing under sit; native sit command/output parity verified. Disclosed native expiry before stand and control-timing degradation; fixed capture coordination and added a measured-seat gate. | Investigate the sit-state difference offline; do not fit ascent dynamics from this incomplete attempt. |
 | 2026-11-30 | Captured a complete, untouched failed ascent from seated at 6.5–6.6 V: zero drops, full native coverage, exact stand-command/output parity; identified preserved runtime action history versus reset simulation history. | Align replay semantics and reproduce recorded state/observations offline before physics fitting or training. |
+| 2026-11-30 | Recorded complete native failed ascent at 6.5–6.6 V; added V26 partial sensor filtering and recorded 20 repeated simulation ascents with no failures (maximum Stand tilt 6.87°). | Retain hardware trace for identification; do not label V26 a failure-fitted model. |
+| 2026-11-30 | Updated the objective to fine-tune one existing SitStand actor for ordinary sitting/standing plus varied fallen-pose recovery, with one-GPU shared-policy training and simulated hardware domain randomization. Rechecked LuwuDynamics main/branches/tags/releases; no public trainable XgoDuck checkpoint found there. | Recover and verify the installed XgoDuck ONNX actor; initialize/refit a critic; implement reset curriculum and recovery rewards before a training smoke test. |
+| 2026-11-30 | Rechecked runtime master/branches/releases and checksum-verified v0.3.9 source ZIP: no trainable checkpoint found in checked trees/source ZIP; identified newer SitStand ONNX referencing `model_2999.pt`, with changed MLP weights and installed-HOME-compatible metadata. | Compare old/new actors offline before choosing the actor to reconstruct; no policy replacement or latest-actor performance claim yet. |
+| 2026-11-30 | User selected the 1250-derived actor exclusively and declined newer-ONNX evaluation. Planned approximately 1,749 additional PPO iterations; original 1250/2999 trainable checkpoints remain unavailable. | Reconstruct and verify the installed actor; implement recovery curriculum and train with fresh critic/optimizer state. Compare against the unchanged 1250-derived baseline; actual 2999 checkpoint comparison awaits its release. |
+| 2026-11-30 | Recovered the installed 1250-derived actor from ONNX and borrowed the public Microduck 2250 critic; saved a trainable checkpoint with fresh Adam/exploration and frozen recovered actor normalization. All 1,307 actor parity inputs, strict safe reload, gradient and optimizer-state checks passed. | Implement recovery resets/rewards/curriculum, then validate/refit the borrowed critic before actor fine-tuning. No training iterations performed. |

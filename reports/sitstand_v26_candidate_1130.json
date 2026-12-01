@@ -1,0 +1,97 @@
+{
+  "worlds": [
+    "V13",
+    "V26"
+  ],
+  "voltage_v": 6.6,
+  "seed": 42,
+  "candidate": {
+    "id": "V26",
+    "head_com_offset_trunk_mm": [
+      0,
+      0,
+      0
+    ],
+    "nominal": false,
+    "kind": "hardware_sensor_filter_candidate",
+    "gyro_alpha_at_100hz": 0.5,
+    "joint_velocity_alpha_at_100hz": 0.4,
+    "source": "reports/sitstand_hardware_check_1126.json",
+    "failure_reproduced": false,
+    "training_ready": false,
+    "limitations": [
+      "No identified actuator, contact, or inertia correction from the failed ascent.",
+      "EMA evaluated at simulation policy times with source-time exponent scaling; not native 100 Hz sampling.",
+      "Gravity remains ideal: runtime accelerometer correction and complementary gravity estimator are not modeled."
+    ]
+  },
+  "phases": {
+    "hold": {
+      "peak_tilt_deg": [
+        1.7645834684371948,
+        1.944909691810608
+      ],
+      "final_knees_deg": [
+        [
+          -1.2963615655899048,
+          1.3176469802856445
+        ],
+        [
+          -1.2095441818237305,
+          1.2315254211425781
+        ]
+      ]
+    },
+    "sit": {
+      "peak_tilt_deg": [
+        5.815407752990723,
+        5.655893802642822
+      ],
+      "final_knees_deg": [
+        [
+          75.27680969238281,
+          -73.1990737915039
+        ],
+        [
+          75.67510223388672,
+          -73.46345520019531
+        ]
+      ]
+    },
+    "stand": {
+      "at_1s_knees_deg": [
+        [
+          -3.5965776443481445,
+          3.0928428173065186
+        ],
+        [
+          -3.3459360599517822,
+          3.3669400215148926
+        ]
+      ],
+      "at_1s_tilt_deg": [
+        2.7358791828155518,
+        3.3027455806732178
+      ],
+      "peak_tilt_deg": [
+        7.18935489654541,
+        5.130683898925781
+      ],
+      "final_knees_deg": [
+        [
+          -3.459606409072876,
+          2.9135282039642334
+        ],
+        [
+          -3.2129485607147217,
+          3.282245397567749
+        ]
+      ]
+    }
+  },
+  "hardware_failure_reproduced": false,
+  "conclusion": "Inspect the measured outputs; this sensor-filter candidate is not a failure-fitted dynamics model.",
+  "date": "2026-11-30",
+  "command": "PYTHONPATH=scripts .venv/bin/python scripts/check_sitstand_hardware_candidate.py",
+  "validation": "Numerical filter isolation/exponent/reset checks passed; closed-loop Hold 2 s, Sit 5 s, Stand/Walk 3 s, one trial, seed 42."
+}
