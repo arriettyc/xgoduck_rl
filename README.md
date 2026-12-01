@@ -121,6 +121,36 @@ followed by `xgoduck-manual-viewport`. This transient service survives the
 launching session and restarts on failure; it is not installed for automatic
 startup after a reboot. Avoid launching a second viewer on the same port.
 
+### Compare all 25 CoM variants
+
+```bash
+uv run python scripts/view_sitstand_live.py \
+  --host 0.0.0.0 --port 8083 --voltage-v 6.6 --all-variants
+```
+
+The 5×5 viewport runs 25 independent physics worlds with the same initial
+joint/orientation state and shared manual commands. The main head body's CoM
+is different in each world; masses, geometry, intrinsic inertia, policies,
+filters, and voltage stay the same. Labels show stable IDs and torso X/Z
+offsets in millimetres. **V13 is the nominal model**, including in single-model
+mode. These are the same 25 offset combinations exported by the model builder.
+
+| Head X / Z (mm) | −10 | −5 | 0 | +5 | +10 |
+|---|---|---|---|---|---|
+| −10 | V01 | V02 | V03 | V04 | V05 |
+| −5 | V06 | V07 | V08 | V09 | V10 |
+| 0 | V11 | V12 | **V13** | V14 | V15 |
+| +5 | V16 | V17 | V18 | V19 | V20 |
+| +10 | V21 | V22 | V23 | V24 | V25 |
+
+Choose **Selected variant**, then an Oblique/Side/Front view to inspect it;
+Overview shows all 25. Sit/Stand commands always apply to all variants for
+comparison. **Download selected configuration** exports the ID, offset,
+reference pose, mass targets, supply setting, runtime profile, and policy hashes
+as JSON for later candidate selection. It does not record motion or start
+training. Visual similarity alone does not establish a hardware dynamics fit.
+The running comparison service is `xgoduck-variants-viewport`.
+
 ## Train
 
 From the repository root:

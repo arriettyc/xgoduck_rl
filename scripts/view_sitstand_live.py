@@ -3,6 +3,9 @@
 import argparse
 from dataclasses import replace
 import math
+from itertools import product
+import hashlib
+import json
 from pathlib import Path
 import queue
 import time
@@ -11,15 +14,18 @@ import mujoco
 import numpy as np
 import torch
 import viser
+import viser.transforms as vtf
 from mjviser import ViserMujocoScene
 
 from mjlab.envs import ManagerBasedRlEnv
 from mjlab.managers import EventTermCfg
-from mjlab_microduck.robot.xgoduck_com import load_runtime_profile
+from mjlab_microduck.robot.xgoduck_com import load_runtime_profile, head_offset_local, REFERENCE_HEAD_JOINTS
+from mjlab_microduck.robot.xgoduck_constants import get_sitstand_spec
 from mjlab_microduck.tasks.xgoduck_sitstand_runtime_home import use_runtime_home
 from mjlab_microduck.tasks import mdp
 from evaluate_sitstand import configure, OnnxPolicy
 from sitstand_view_style import style_duck, style_environment
+from sweep_sitstand_com import assign_com_variants
 
 
 def align_reset(env, env_ids):
@@ -44,7 +50,7 @@ class ManualPolicy:
         self.env.reset(seed=42)
         self.phase = "hold"
         self.elapsed = self.sim_time = 0.
-        self.previous = np.zeros((1,14), dtype=np.float32)
+        self.previous = np.zeros((self.env.num_envs,14), dtype=np.float32)
         self.filtered = self.previous.copy()
 
     def command(self, action):
@@ -96,16 +102,28 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8082)
     parser.add_argument("--device", default="cuda:0")
+    parser.add_argument("--all-variants", action="store_true",
+                        help="Compare all 25 head-CoM variants with stable V01–V25 IDs")
     parser.add_argument("--voltage-v", type=float,
                         help="Use this fixed servo supply voltage (no sag); omitted keeps 7.5 V nominal with the existing sag model")
     args = parser.parse_args()
     fixed_voltage = args.voltage_v is not None
     if fixed_voltage and (not math.isfinite(args.voltage_v) or args.voltage_v <= 0):
         parser.error("Voltage must be positive and finite")
-    args.num_envs, args.seed, args.segment_s = 1, 42, 6.
+    full_grid = list(product([-10,-5,0,5,10], repeat=2))
+    grid = full_grid if args.all_variants else [(0,0)]
+    variants = [{"id":f"V{full_grid.index((x,z))+1:02}","head_com_offset_trunk_mm":[x,0,z],
+                 "nominal":x==z==0} for x,z in grid]
+    args.num_envs, args.seed, args.segment_s = len(grid), 42, 6.
     if not fixed_voltage:args.voltage_v = 7.5
     profile = load_runtime_profile()
     cfg = use_runtime_home(configure(args, "calibrated"))
+    if args.all_variants:
+        cfg.scene.env_spacing = .65
+        nominal = get_sitstand_spec()
+        local = [head_offset_local(nominal,(x/1000,0,z/1000)).tolist() for x,z in grid]
+        cfg.events["manual_com_variants"] = EventTermCfg(func=assign_com_variants, mode="startup",
+            params={"local_offsets":local,"repeats":1})
     if fixed_voltage:
         robot = cfg.scene.entities["robot"]
         robot.articulation.actuators = tuple(replace(act,
@@ -136,16 +154,28 @@ def main():
         model, data = env.sim.mj_model, mujoco.MjData(env.sim.mj_model)
         if not np.isclose(model.body_mass.sum(),.870):
             raise RuntimeError("Viewport did not load the calibrated 870 g model")
+        if args.all_variants:
+            assigned = np.asarray(env._com_variant_assignments)
+            if assigned.shape != (25,3) or len(np.unique(assigned,axis=0)) != 25:
+                raise RuntimeError("All 25 physical head-CoM assignments must be distinct")
+            head = model.body("robot/jaw_soft").id
+            np.testing.assert_allclose(env.sim.model.body_ipos[:,head].cpu().numpy(), assigned,
+                                       rtol=1e-6,atol=1e-7)
+            joints = env.sim.data.qpos[:,3:].cpu().numpy()
+            np.testing.assert_array_equal(joints, np.repeat(joints[:1],25,axis=0))
+            print("Verified 25 distinct physical head-CoM variants and matched initial joint/orientation states; V13 nominal",flush=True)
         data.qpos[:] = env.sim.data.qpos[0].cpu().numpy()
         mujoco.mj_forward(model, data)
         server = viser.ViserServer(host=args.host, port=args.port, label="XgoDuck manual simulation")
         server.scene.set_up_direction("+z")
-        scene = ViserMujocoScene(server, model, num_envs=1)
+        scene = ViserMujocoScene(server, model, num_envs=args.num_envs)
         scene.camera_tracking_enabled = False
         style_environment(server, scene, model)
-        handles = style_duck(server, model, data)
+        handles = style_duck(server, model, data, num_envs=args.num_envs)
+        origins = env.scene.terrain.env_origins.cpu().numpy()
         operations = queue.SimpleQueue()
-        server.gui.add_markdown("## Manual Sit / Stand\n**SIMULATION ONLY · Not recording**")
+        server.gui.add_markdown("## Manual Sit / Stand\n**SIMULATION ONLY · Not recording**"+
+            ("\n\nShared commands apply to all 25 variants." if args.all_variants else ""))
         play = server.gui.add_checkbox("Run simulation", initial_value=False)
         sit = server.gui.add_button("Sit")
         stand = server.gui.add_button("Stand", disabled=True)
@@ -154,20 +184,60 @@ def main():
         step = server.gui.add_button("Step 20 ms")
         speed = server.gui.add_dropdown("Speed", ("0.25x", "0.5x", "1x"), initial_value="1x")
         handoff = server.gui.add_checkbox("Walking handoff after 1 s", initial_value=True)
-        view = server.gui.add_dropdown("View", ("Oblique", "Side", "Front"), initial_value="Oblique")
+        labels = [f"{v['id']} | X {x:+d}, Z {z:+d} mm"+(" | NOMINAL" if v['nominal'] else "")
+                  for v,(x,z) in zip(variants,grid)]
+        nominal_index = next(i for i,v in enumerate(variants) if v['nominal'])
+        selected = server.gui.add_dropdown("Selected variant", tuple(labels), initial_value=labels[nominal_index])
+        views = ("Overview", "Oblique", "Side", "Front") if args.all_variants else ("Oblique", "Side", "Front")
+        view = server.gui.add_dropdown("View", views, initial_value=views[0])
+        download = server.gui.add_button("Download selected configuration")
         status = server.gui.add_markdown("")
         supply = f"{args.voltage_v:g} V {'fixed supply' if fixed_voltage else 'nominal'}"
-        server.gui.add_markdown(f"Calibrated nominal model · 870 g total · 275 g head/neck · {supply}\n\nDrag to orbit; scroll to zoom. Reset after a fall. Ideal IMU; automatic recovery is not modeled. Hardware-failure dynamics have not yet been fitted.")
+        server.gui.add_markdown(f"870 g total · 275 g head/neck · {supply}\n\nHead-body CoM offsets use torso axes at the reference pose. Geometry and masses are shared. Ideal IMU; automatic recovery is not modeled. These are experimental variants, not hardware-failure fits.")
+        tile_labels = []
+        def tile_text(i, selected_index):
+            v = variants[i];x, _, z = v['head_com_offset_trunk_mm']
+            return ("> " if i==selected_index else "")+f"{v['id']}  X{x:+d} Z{z:+d} mm"+(" (nominal)" if v['nominal'] else "")
+        if args.all_variants:
+            for i,(v,(x,z)) in enumerate(zip(variants,grid)):
+                tile_labels.append(server.scene.add_label(f"/variant_ids/{v['id']}",tile_text(i,nominal_index),
+                    position=origins[i]+[0,-.23,.03],font_size_mode="screen",font_screen_scale=.8))
+        hashes = {"sitstand":hashlib.sha256(args.onnx.read_bytes()).hexdigest(),
+                  "walking":hashlib.sha256(args.walking_onnx.read_bytes()).hexdigest()}
+        @download.on_click
+        def _(event):
+            variant = variants[labels.index(selected.value)]
+            export = {**variant,"head_com_offset_trunk_m":[v/1000 for v in variant['head_com_offset_trunk_mm']],
+                "offset_body":"jaw_soft",
+                "reference_head_joint_rad":REFERENCE_HEAD_JOINTS,"total_mass_kg":.870,
+                "head_neck_mass_kg":.275,"supply_voltage_v":args.voltage_v,
+                "fixed_voltage":fixed_voltage,"policy_sha256":hashes,
+                "runtime_profile":profile,
+                "spec_factory":"mjlab_microduck.robot.xgoduck_constants.get_sitstand_variant_spec",
+                "note":"Selected visual candidate only; no training or hardware-dynamics fit performed."}
+            if event.client is not None:
+                event.client.send_file_download(f"xgoduck_{variant['id']}_configuration.json",
+                    json.dumps(export,indent=2).encode())
         for button, action in [(sit,"sit"),(stand,"stand"),(hold,"hold"),(reset,"reset"),(step,"step")]:
             button.on_click(lambda _event, action=action: operations.put(action))
 
         def set_camera(client):
             client.camera.up_direction = (0.,0.,1.)
-            client.camera.look_at = (0.,0.,.13)
-            client.camera.position = {"Oblique":(.45,-.55,.28),"Side":(0.,-.65,.18),"Front":(.65,0.,.18)}[view.value]
+            if view.value == "Overview":
+                centre = origins.mean(axis=0)
+                client.camera.look_at = centre+[0,0,.10]
+                client.camera.position = centre+[2.3,-3.1,3.5]
+            else:
+                origin = origins[labels.index(selected.value)]
+                client.camera.look_at = origin+[0,0,.13]
+                client.camera.position = origin+np.array({"Oblique":(.35,-.35,.26),"Side":(0.,-.45,.18),"Front":(.45,0.,.18)}[view.value])
         server.on_client_connect(set_camera)
         @view.on_update
         def _(_event):
+            for client in server.get_clients().values():set_camera(client)
+        @selected.on_update
+        def _(_event):
+            for i,label in enumerate(tile_labels):label.text = tile_text(i,labels.index(selected.value))
             for client in server.get_clients().values():set_camera(client)
 
         next_step = time.monotonic()
@@ -197,18 +267,22 @@ def main():
             elif not play.value:
                 next_step = now
             if force_render or now-last_render >= .05:
-                data.qpos[:] = env.sim.data.qpos[0].cpu().numpy()
-                data.qvel[:] = env.sim.data.qvel[0].cpu().numpy()
-                mujoco.mj_forward(model, data)
+                positions = env.sim.data.xpos.cpu().numpy()
+                rotations = env.sim.data.xmat.cpu().numpy().reshape(args.num_envs,model.nbody,3,3)
                 with server.atomic():
-                    scene.update_from_mjdata(data)
+                    scene.update_from_arrays(positions,rotations)
                     for body_id, handle in handles:
-                        handle.position, handle.wxyz = data.xpos[body_id], data.xquat[body_id]
+                        quaternions = vtf.SO3.from_matrix(rotations[:,body_id]).wxyz
+                        if args.num_envs == 1:
+                            handle.position, handle.wxyz = positions[0,body_id], quaternions[0]
+                        else:
+                            handle.batched_positions, handle.batched_wxyzs = positions[:,body_id], quaternions
                     sit.disabled = control.phase in ("sit", "stand")
                     stand.disabled = control.phase != "sit"
-                    gravity = control.robot.data.projected_gravity_b[0].cpu().numpy()
+                    index = labels.index(selected.value)
+                    gravity = control.robot.data.projected_gravity_b[index].cpu().numpy()
                     tilt = np.rad2deg(np.arccos(np.clip(-gravity[2],-1,1)))
-                    status.content = f"**{control.phase.upper()} · {control.sim_time:.2f} simulated s**\n\nTilt: {tilt:.1f}° · {'Running' if play.value else 'Paused'}"
+                    status.content = f"**{control.phase.upper()} · {control.sim_time:.2f} simulated s**\n\nSelected: **{variants[index]['id']}** · Tilt: {tilt:.1f}° · {'Running' if play.value else 'Paused'}"
                 last_render = now
             time.sleep(.002)
     except KeyboardInterrupt:

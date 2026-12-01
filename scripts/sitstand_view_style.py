@@ -29,7 +29,7 @@ def style_environment(server, scene, model):
             grid.section_size = .25
 
 
-def style_duck(server, model, data):
+def style_duck(server, model, data, num_envs=1):
     """Create colored render meshes without changing the MuJoCo model.
 
     STL assets combine covers and mechanisms. Surface masks approximate the
@@ -67,8 +67,14 @@ def style_duck(server, model, data):
         original = server.scene.get_handle_by_name(f"/bodies/{body_name}/group2")
         if original is not None:
             original.visible = False
-        handle = server.scene.add_mesh_trimesh(
-            f"/duck_style/{body_name}", mesh,
-            position=data.xpos[body_id], wxyz=data.xquat[body_id])
+        if num_envs == 1:
+            handle = server.scene.add_mesh_trimesh(
+                f"/duck_style/{body_name}", mesh,
+                position=data.xpos[body_id], wxyz=data.xquat[body_id])
+        else:
+            handle = server.scene.add_batched_meshes_trimesh(
+                f"/duck_style/{body_name}", mesh,
+                batched_positions=np.repeat(data.xpos[body_id][None], num_envs, axis=0),
+                batched_wxyzs=np.repeat(data.xquat[body_id][None], num_envs, axis=0))
         handles.append((body_id, handle))
     return handles
