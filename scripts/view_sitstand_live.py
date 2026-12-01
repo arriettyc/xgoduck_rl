@@ -26,6 +26,7 @@ from mjlab_microduck.tasks import mdp
 from evaluate_sitstand import configure, OnnxPolicy
 from sitstand_view_style import style_duck, style_environment
 from sweep_sitstand_com import assign_com_variants
+from sitstand_hardware_candidate import HardwareSensorCandidate, V26_CONFIG
 
 
 def align_reset(env, env_ids):
@@ -35,7 +36,7 @@ def align_reset(env, env_ids):
 
 
 class ManualPolicy:
-    def __init__(self, env, sitstand, walking, profile):
+    def __init__(self, env, sitstand, walking, profile, hardware_candidate_index=None):
         self.env, self.sitstand, self.walking = env, sitstand, walking
         self.profile = profile
         self.robot = env.scene["robot"]
@@ -44,10 +45,14 @@ class ManualPolicy:
         self.sim_home = self.robot.data.default_joint_pos[:, self.ids].cpu().numpy()
         self.alpha = np.full((1, 14), profile["action_alpha_leg"], dtype=np.float32)
         self.alpha[:, 5:9] = profile["action_alpha_head"]
+        self.hardware_candidate = (None if hardware_candidate_index is None else
+            HardwareSensorCandidate(hardware_candidate_index, env.step_dt))
         self.reset()
 
     def reset(self):
         self.env.reset(seed=42)
+        if self.hardware_candidate is not None:
+            self.hardware_candidate.reset()
         self.phase = "hold"
         self.elapsed = self.sim_time = 0.
         self.previous = np.zeros((self.env.num_envs,14), dtype=np.float32)
@@ -71,11 +76,13 @@ class ManualPolicy:
         flag = int(self.phase == "sit")
         self.env.command_manager.get_term("twist").vel_command_b[:] = 0.
         self.env.command_manager.get_term("twist").vel_command_b[:, 0] = flag
+        obs = self.env.observation_manager.compute()["actor"].cpu().numpy().copy()
+        if self.hardware_candidate is not None:
+            self.hardware_candidate.apply(obs)
         if self.phase == "hold":
             self.previous.fill(0.)
             self.filtered.fill(0.)
         else:
-            obs = self.env.observation_manager.compute()["actor"].cpu().numpy().copy()
             obs[:, 6:20] += self.sim_home-self.home
             obs[:, 34:48] = self.previous
             obs[:, 48:51] = [flag, 0., 0.]
@@ -103,7 +110,7 @@ def main():
     parser.add_argument("--port", type=int, default=8082)
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--all-variants", action="store_true",
-                        help="Compare all 25 head-CoM variants with stable V01–V25 IDs")
+                        help="Compare V01–V25 head-CoM variants plus experimental hardware-filter candidate V26")
     parser.add_argument("--voltage-v", type=float,
                         help="Use this fixed servo supply voltage (no sag); omitted keeps 7.5 V nominal with the existing sag model")
     args = parser.parse_args()
@@ -111,9 +118,12 @@ def main():
     if fixed_voltage and (not math.isfinite(args.voltage_v) or args.voltage_v <= 0):
         parser.error("Voltage must be positive and finite")
     full_grid = list(product([-10,-5,0,5,10], repeat=2))
-    grid = full_grid if args.all_variants else [(0,0)]
+    grid = full_grid.copy() if args.all_variants else [(0,0)]
     variants = [{"id":f"V{full_grid.index((x,z))+1:02}","head_com_offset_trunk_mm":[x,0,z],
                  "nominal":x==z==0} for x,z in grid]
+    if args.all_variants:
+        grid.append((0,0))
+        variants.append(dict(V26_CONFIG))
     args.num_envs, args.seed, args.segment_s = len(grid), 42, 6.
     if not fixed_voltage:args.voltage_v = 7.5
     profile = load_runtime_profile()
@@ -142,7 +152,8 @@ def main():
         for model in (sitstand, walking):
             if model.metadata.get("joint_names", "").split(",") != profile["joint_order"]:
                 raise ValueError("Policy joint order differs from runtime profile")
-        control = ManualPolicy(env, sitstand, walking, profile)
+        control = ManualPolicy(env, sitstand, walking, profile,
+            hardware_candidate_index=25 if args.all_variants else None)
         # Warm physics kernels with HOLD only, then return to a fresh paused pose.
         control.step(True)
         if fixed_voltage:
@@ -156,17 +167,17 @@ def main():
             raise RuntimeError("Viewport did not load the calibrated 870 g model")
         if args.all_variants:
             assigned = np.asarray(env._com_variant_assignments)
-            if assigned.shape != (25,3) or len(np.unique(assigned,axis=0)) != 25:
+            if assigned.shape != (26,3) or len(np.unique(assigned[:25],axis=0)) != 25:
                 raise RuntimeError("All 25 physical head-CoM assignments must be distinct")
             head = model.body("robot/jaw_soft").id
             np.testing.assert_allclose(env.sim.model.body_ipos[:,head].cpu().numpy(), assigned,
                                        rtol=1e-6,atol=1e-7)
             joints = env.sim.data.qpos[:,3:].cpu().numpy()
-            np.testing.assert_array_equal(joints, np.repeat(joints[:1],25,axis=0))
-            print("Verified 25 distinct physical head-CoM variants and matched initial joint/orientation states; V13 nominal",flush=True)
+            np.testing.assert_array_equal(joints, np.repeat(joints[:1],26,axis=0))
+            print("Verified V01–V25 distinct CoMs, V26 nominal CoM + hardware sensor EMA candidate; matched initial poses",flush=True)
         data.qpos[:] = env.sim.data.qpos[0].cpu().numpy()
         mujoco.mj_forward(model, data)
-        server = viser.ViserServer(host=args.host, port=args.port, label="XgoDuck manual simulation")
+        server = viser.ViserServer(host=args.host, port=args.port, label="Microduck manual simulation")
         server.scene.set_up_direction("+z")
         scene = ViserMujocoScene(server, model, num_envs=args.num_envs)
         scene.camera_tracking_enabled = False
@@ -175,7 +186,7 @@ def main():
         origins = env.scene.terrain.env_origins.cpu().numpy()
         operations = queue.SimpleQueue()
         server.gui.add_markdown("## Manual Sit / Stand\n**SIMULATION ONLY · Not recording**"+
-            ("\n\nShared commands apply to all 25 variants." if args.all_variants else ""))
+            ("\n\nShared commands apply to all 26 variants. V26: experimental hardware sensor filters; failure not reproduced." if args.all_variants else ""))
         play = server.gui.add_checkbox("Run simulation", initial_value=False)
         sit = server.gui.add_button("Sit")
         stand = server.gui.add_button("Stand", disabled=True)
@@ -185,6 +196,7 @@ def main():
         speed = server.gui.add_dropdown("Speed", ("0.25x", "0.5x", "1x"), initial_value="1x")
         handoff = server.gui.add_checkbox("Walking handoff after 1 s", initial_value=True)
         labels = [f"{v['id']} | X {x:+d}, Z {z:+d} mm"+(" | NOMINAL" if v['nominal'] else "")
+                  if v["id"] != "V26" else "V26 | HW sensor filters | UNFITTED"
                   for v,(x,z) in zip(variants,grid)]
         nominal_index = next(i for i,v in enumerate(variants) if v['nominal'])
         selected = server.gui.add_dropdown("Selected variant", tuple(labels), initial_value=labels[nominal_index])
@@ -193,10 +205,12 @@ def main():
         download = server.gui.add_button("Download selected configuration")
         status = server.gui.add_markdown("")
         supply = f"{args.voltage_v:g} V {'fixed supply' if fixed_voltage else 'nominal'}"
-        server.gui.add_markdown(f"870 g total · 275 g head/neck · {supply}\n\nHead-body CoM offsets use torso axes at the reference pose. Geometry and masses are shared. Ideal IMU; automatic recovery is not modeled. These are experimental variants, not hardware-failure fits.")
+        server.gui.add_markdown(f"870 g total · 275 g head/neck · {supply}\n\nHead-body CoM offsets use torso axes at the reference pose. Geometry and masses are shared. V01–V25 use ideal sensors. V26 adds measured gyro/velocity smoothing at policy times; gravity remains ideal. Automatic recovery is not modeled. No variant is a verified hardware-failure fit.")
         tile_labels = []
         def tile_text(i, selected_index):
             v = variants[i];x, _, z = v['head_com_offset_trunk_mm']
+            if v["id"] == "V26":
+                return ("> " if i==selected_index else "")+"V26 HW filters (unfitted)"
             return ("> " if i==selected_index else "")+f"{v['id']}  X{x:+d} Z{z:+d} mm"+(" (nominal)" if v['nominal'] else "")
         if args.all_variants:
             for i,(v,(x,z)) in enumerate(zip(variants,grid)):
@@ -215,6 +229,9 @@ def main():
                 "runtime_profile":profile,
                 "spec_factory":"mjlab_microduck.robot.xgoduck_constants.get_sitstand_variant_spec",
                 "note":"Selected visual candidate only; no training or hardware-dynamics fit performed."}
+            if variant["id"] == "V26":
+                export["sensor_filter_factory"] = "scripts.sitstand_hardware_candidate.HardwareSensorCandidate"
+                export["note"] = "Hardware-informed sensor-filter candidate only; failure not reproduced; not ready for training."
             if event.client is not None:
                 event.client.send_file_download(f"xgoduck_{variant['id']}_configuration.json",
                     json.dumps(export,indent=2).encode())

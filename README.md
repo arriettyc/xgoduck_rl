@@ -121,15 +121,15 @@ followed by `xgoduck-manual-viewport`. This transient service survives the
 launching session and restarts on failure; it is not installed for automatic
 startup after a reboot. Avoid launching a second viewer on the same port.
 
-### Compare all 25 CoM variants
+### Compare 25 CoM variants and hardware candidate V26
 
 ```bash
 uv run python scripts/view_sitstand_live.py \
   --host 0.0.0.0 --port 8083 --voltage-v 6.6 --all-variants
 ```
 
-The 5×5 viewport runs 25 independent physics worlds with the same initial
-joint/orientation state and shared manual commands. The main head body's CoM
+The viewport runs 26 independent physics worlds with the same initial
+joint/orientation state and shared manual commands. For V01–V25, the main head body's CoM
 is different in each world; masses, geometry, intrinsic inertia, policies,
 filters, and voltage stay the same. Labels show stable IDs and torso X/Z
 offsets in millimetres. **V13 is the nominal model**, including in single-model
@@ -144,11 +144,29 @@ mode. These are the same 25 offset combinations exported by the model builder.
 | +10 | V21 | V22 | V23 | V24 | V25 |
 
 Choose **Selected variant**, then an Oblique/Side/Front view to inspect it;
-Overview shows all 25. Sit/Stand commands always apply to all variants for
+Overview shows all 26. Sit/Stand commands always apply to all variants for
 comparison. **Download selected configuration** exports the ID, offset,
 reference pose, mass targets, supply setting, runtime profile, and policy hashes
 as JSON for later candidate selection. It does not record motion or start
 training. Visual similarity alone does not establish a hardware dynamics fit.
+**V26 is an experimental hardware sensor-filter candidate**, using V13's nominal
+CoM and the measured gyro EMA (0.5) and joint-velocity EMA (0.4), referenced to
+100 Hz. It evaluates those filters at 50 Hz policy times using source-time
+exponent scaling, preserving history across Sit→Stand→Walk. Reset clears the
+filter state. Gravity remains ideal; the runtime accelerometer correction and
+complementary gravity estimator are not yet modeled. Physics, masses, and
+actuator strength are unchanged. No fall trajectory or external force is imposed.
+
+**V26 is not a verified hardware-failure patch and is not ready for training.**
+The offline 6.6 V test still stands successfully. This isolates a known sensor
+processing gap, but does not identify the cause of the failed hardware ascent.
+Its downloaded configuration includes these limitations. Run the reproducible
+summary-only check with:
+
+```bash
+uv run python scripts/check_sitstand_hardware_candidate.py
+```
+
 The running comparison service is `xgoduck-variants-viewport`.
 
 ## Train
