@@ -170,6 +170,18 @@ summary-only check with:
 uv run python scripts/check_sitstand_hardware_candidate.py
 ```
 
+To record the same offline test (V26 side/oblique MP4 at 25 fps, state trace
+at 50 Hz, and JSON summary), use:
+
+```bash
+uv run python scripts/check_sitstand_hardware_candidate.py \
+  --record-dir logs/evaluation/v26_recorded_1130
+```
+
+The recording renders the actual GPU states using forward kinematics; it does
+not run a separate CPU simulation. The 2026-11-30 recorded trial also stood
+successfully; see `reports/sitstand_v26_recording_1130.json`.
+
 The running comparison service is `xgoduck-variants-viewport`.
 
 ## Train

@@ -1,0 +1,108 @@
+{
+  "worlds": [
+    "V13",
+    "V26"
+  ],
+  "voltage_v": 6.6,
+  "seed": 42,
+  "candidate": {
+    "id": "V26",
+    "head_com_offset_trunk_mm": [
+      0,
+      0,
+      0
+    ],
+    "nominal": false,
+    "kind": "hardware_sensor_filter_candidate",
+    "gyro_alpha_at_100hz": 0.5,
+    "joint_velocity_alpha_at_100hz": 0.4,
+    "source": "reports/sitstand_hardware_check_1126.json",
+    "failure_reproduced": false,
+    "training_ready": false,
+    "limitations": [
+      "No identified actuator, contact, or inertia correction from the failed ascent.",
+      "EMA evaluated at simulation policy times with source-time exponent scaling; not native 100 Hz sampling.",
+      "Gravity remains ideal: runtime accelerometer correction and complementary gravity estimator are not modeled."
+    ]
+  },
+  "phases": {
+    "hold": {
+      "peak_tilt_deg": [
+        1.815961241722107,
+        2.0337467193603516
+      ],
+      "final_knees_deg": [
+        [
+          -1.262656807899475,
+          1.2301901578903198
+        ],
+        [
+          -1.1254132986068726,
+          1.168175458908081
+        ]
+      ]
+    },
+    "sit": {
+      "peak_tilt_deg": [
+        5.614052772521973,
+        5.8425445556640625
+      ],
+      "final_knees_deg": [
+        [
+          75.6640625,
+          -73.6555404663086
+        ],
+        [
+          75.38653564453125,
+          -73.44935607910156
+        ]
+      ]
+    },
+    "stand": {
+      "at_1s_knees_deg": [
+        [
+          -3.0783376693725586,
+          3.1822938919067383
+        ],
+        [
+          -3.5234551429748535,
+          2.9852824211120605
+        ]
+      ],
+      "at_1s_tilt_deg": [
+        2.936849594116211,
+        3.0351877212524414
+      ],
+      "peak_tilt_deg": [
+        6.434345245361328,
+        6.060162544250488
+      ],
+      "final_knees_deg": [
+        [
+          -3.032250165939331,
+          3.009052276611328
+        ],
+        [
+          -3.255969762802124,
+          2.8951196670532227
+        ]
+      ]
+    }
+  },
+  "hardware_failure_reproduced": false,
+  "conclusion": "V26 completed the sit-to-stand ascent in this trial. The recorded hardware failure was not reproduced.",
+  "policy_sha256": {
+    "sitstand": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+    "walk": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f"
+  },
+  "recording": {
+    "frames": 250,
+    "fps": 25,
+    "trace_samples": 500,
+    "policy_step_s": 0.02
+  },
+  "v26_stand_completed_at_1s": true,
+  "command": "PYTHONPATH=scripts .venv/bin/python scripts/check_sitstand_hardware_candidate.py --record-dir logs/evaluation/v26_recorded_1130",
+  "video_sha256": "d3326218f7455cb780666f1dd0e434adb7f11e42929fb8ca980fe1438db58fe7",
+  "trace_sha256": "df7d20cec8ae49bce5178d61e3029dac641cb0c29900b973419431e810777859"
+}
