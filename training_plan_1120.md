@@ -18,7 +18,7 @@ Keep the actor's existing 61-observation / 14-action interface and command encod
 - [x] Add experimental V26 gyro/velocity filtering; record an offline test and 20 repeated tests at 6.6 V. **No failed ascent reproduced.**
 - [x] Agree to extend the existing SitStand policy with fallen-pose recovery and simulated hardware domain randomization (2026-11-30).
 - [x] Recheck public LuwuDynamics checkpoint availability (2026-11-30); no trainable XgoDuck checkpoint found in the checked source branch, tags, or releases.
-- [ ] **NEXT: recover a trainable actor from the installed XgoDuck SitStand ONNX and verify parity**, then initialize/refit a critic with a fresh optimizer.
+- [ ] **NEXT: compare the installed v0.3.6 actor against the newly identified v0.3.9 SitStand actor offline**, choose and pin the initializer, then recover a trainable actor with verified parity and initialize/refit a critic with a fresh optimizer.
 - [ ] Continue sim-to-hardware identification alongside task development, using the native trace to constrain actuator/sensor/contact uncertainty.
 - [ ] **3. Implement physically valid fallen-pose resets, a mixed reset curriculum, and recovery-compatible termination rules.**
 - [ ] **4. Fine-tune one shared SitStand/recovery policy on one GPU**, retaining normal SitStand episodes.
@@ -546,9 +546,24 @@ Checked [LuwuDynamics/xgoduck_rl](https://github.com/LuwuDynamics/xgoduck_rl), t
 
 Pinned [README/source](https://github.com/LuwuDynamics/xgoduck_rl/tree/a4c78aacd5eaa724cf246fe12d24bfe1e837fa50), [branches](https://github.com/LuwuDynamics/xgoduck_rl/branches), [tags](https://github.com/LuwuDynamics/xgoduck_rl/tags), and [releases](https://github.com/LuwuDynamics/xgoduck_rl/releases). This is a check of these public locations on this date, not proof that no author-held/private or separately hosted checkpoint exists. The runtime ONNX metadata's `model_1250.pt` filename is not a public checkpoint download. No new XgoDuck training checkpoint was downloaded or loaded.
 
-### Preferred initializer: preserve the installed XgoDuck actor
+### Runtime repository follow-up — 2026-11-30
 
-- [ ] Inspect and reconstruct the installed SitStand ONNX actor in a differentiable PyTorch module, including normalization and activation semantics. Preserve the installed HOME, joint order, observation slots, action scale, and previous **raw** action semantics.
+Checked [LuwuDynamics/xgoduck_runtime_arduino](https://github.com/LuwuDynamics/xgoduck_runtime_arduino), default branch `master`, revision `c6457d288dd3a9b2869747665000f0164d61cc0c`. Latest release is [v0.3.9](https://github.com/LuwuDynamics/xgoduck_runtime_arduino/releases/tag/v0.3.9), published 2026-11-26 UTC. Inspected all distinct current branch trees, release asset listings, and the latest `xgoduck_ai.zip` App Lab source package (408 entries, 42,237,839 bytes; official SHA-256 verified). No `.pt` / `.pth` / `.safetensors` training checkpoint was found in those trees or source ZIP, and no standalone training checkpoint is listed among releases. The large ARD/offline-installer internals were not inspected; this is not a claim about all archive internals or private checkpoints.
+
+**A newer SitStand actor is public**, and must not be confused with the installed actor used for our failure trace and V26 tests:
+
+| Actor | ONNX metadata training checkpoint | ONNX SHA-256 |
+|---|---|---|
+| Installed v0.3.6 / evaluated baseline | `model_1250.pt`, run dated 2026-10-29 | `0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d` |
+| Latest v0.3.9 | `model_2999.pt`, run dated 2026-11-18 | `d0d98b675841be8d6eb0bf3b3155c61687390adb7f234f7f0bae063c771b5d59` |
+
+The latest ONNX graph and learned MLP parameters differ; this is not merely a filename or metadata change. Its recorded HOME includes knees −2°/+2° and ankles +20°/−20°, consistent with the installed runtime HOME we measured. Packaged ONNX bytes match the current repository file. The `model_2999.pt` reference is a training-machine path inside ONNX metadata, not a downloadable trainable checkpoint. No critic/optimizer state was found. See [availability and ONNX comparison report](reports/runtime_checkpoint_availability_1130.json).
+
+Before actor reconstruction, run a pinned offline comparison of old versus new actors using their correct HOME/normalization conventions on ordinary SitStand and representative fallen starts. A higher checkpoint iteration does not establish better recovery or hardware compatibility. Keep the installed actor and failure capture as the diagnostic reference; do not replace viewport/hardware policies silently. This follow-up performed metadata/graph inspection only, not latest-actor performance testing, training or hardware changes.
+
+### Preferred initializer: preserve an existing XgoDuck SitStand actor
+
+- [ ] Compare and select the installed or latest public SitStand actor as described above; then inspect and reconstruct the pinned SitStand ONNX actor in a differentiable PyTorch module, including normalization and activation semantics. Preserve the installed HOME, joint order, observation slots, action scale, and previous **raw** action semantics.
 - [ ] Verify reconstructed actor versus the original ONNX on saved native inference inputs, nominal simulated observations, and sampled fallen-pose observations. Record maximum error and tolerance; do not begin PPO updates until parity passes. Existing ONNX/native parity does not itself verify this new reconstruction.
 - [ ] Save a new trainable warm-start checkpoint with provenance: ONNX SHA-256, graph/module mapping, normalization, task configuration, and HOME. This recovers an actor, **not** the missing original critic/optimizer/training state.
 - [ ] Initialize a fresh 74-input critic and optimizer; fit the critic on returns from the expanded task before substantial actor updates. Initialize exploration deliberately, preserve the initial actor normalization for parity, and evaluate any later normalization adaptation for behavioral drift. Reset iteration, environment-step, and curriculum counters explicitly.
@@ -644,3 +659,4 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-11-30 | Powered attempt stayed standing under sit; native sit command/output parity verified. Disclosed native expiry before stand and control-timing degradation; fixed capture coordination and added a measured-seat gate. | Investigate the sit-state difference offline; do not fit ascent dynamics from this incomplete attempt. |
 | 2026-11-30 | Recorded complete native failed ascent at 6.5–6.6 V; added V26 partial sensor filtering and recorded 20 repeated simulation ascents with no failures (maximum Stand tilt 6.87°). | Retain hardware trace for identification; do not label V26 a failure-fitted model. |
 | 2026-11-30 | Updated the objective to fine-tune one existing SitStand actor for ordinary sitting/standing plus varied fallen-pose recovery, with one-GPU shared-policy training and simulated hardware domain randomization. Rechecked LuwuDynamics main/branches/tags/releases; no public trainable XgoDuck checkpoint found there. | Recover and verify the installed XgoDuck ONNX actor; initialize/refit a critic; implement reset curriculum and recovery rewards before a training smoke test. |
+| 2026-11-30 | Rechecked runtime master/branches/releases and checksum-verified v0.3.9 source ZIP: no trainable checkpoint found in checked trees/source ZIP; identified newer SitStand ONNX referencing `model_2999.pt`, with changed MLP weights and installed-HOME-compatible metadata. | Compare old/new actors offline before choosing the actor to reconstruct; no policy replacement or latest-actor performance claim yet. |
