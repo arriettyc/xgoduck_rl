@@ -19,9 +19,10 @@ class Clock:
 
 
 class Robot:
-    def __init__(self, clock, *, sits=False, falls=False, mode="hold"):
+    def __init__(self, clock, *, sits=False, falls=False, mode="hold", phase="idle", battery_phase="normal"):
         self.clock, self.sits, self.falls = clock, sits, falls
-        self.mode, self.phase, self.seq = mode, "idle", 0
+        self.mode, self.phase, self.seq = mode, phase, 0
+        self.battery_phase = battery_phase
         self.posts = []
 
     def status(self):
@@ -34,6 +35,7 @@ class Robot:
             command=[0.,0.,0.], gravity=[.9,0.,-.4] if falling else [0.,0.,-1.],
             gyro_corrected=[0.,0.,0.], missing_joint_ids=[], feedback_age_ms=1.,
             recovery={"phase":"walk"}, sitstand={"phase":self.phase}, loop_missed=0,
+            battery={"phase":self.battery_phase,"low":self.battery_phase!="normal"},
             mcu_seq=self.seq, motors=[10,11,12,13,14,20,21,22,23,24,30,31,32,33,34], angles=angles)
 
     def connection(self, *_args, **_kwargs):
@@ -61,12 +63,12 @@ class Robot:
 
 
 class CaptureFlowTest(unittest.TestCase):
-    def run_case(self, *, execute=True, **kwargs):
+    def run_case(self, *, execute=True, stand_only=False, **kwargs):
         clock = Clock();robot = Robot(clock, **kwargs)
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp)/"run"
             argv = ["capture", "--base-url", "http://fake", "--out", str(output)]
-            if execute:argv += ["--execute", "--from-hold"]
+            if execute:argv += ["--execute", "--stand-only" if stand_only else "--from-hold"]
             with patch("sys.argv",argv), patch.object(capture.http.client,"HTTPConnection",robot.connection), \
                  patch.object(capture.time,"monotonic",clock.monotonic), \
                  patch.object(capture.time,"monotonic_ns",clock.monotonic_ns), \
@@ -95,6 +97,23 @@ class CaptureFlowTest(unittest.TestCase):
 
     def test_from_hold_rejects_disabled_robot_without_enabling(self):
         robot, summary = self.run_case(mode="off")
+        self.assertEqual(robot.posts, [])
+        self.assertFalse(summary["motion_started"])
+
+    def test_stand_only_sends_one_stand_and_no_sit(self):
+        robot, summary = self.run_case(stand_only=True, mode="policy", phase="sit", sits=True, falls=True)
+        self.assertEqual(robot.posts, [("/api/sitstand", {"action":"stand"}),
+            ("/api/mode", {"mode":"off"})])
+        self.assertTrue(summary["stand_only"])
+
+    def test_stand_only_rejects_extended_knees(self):
+        robot, summary = self.run_case(stand_only=True, mode="policy", phase="sit")
+        self.assertEqual(robot.posts, [])
+        self.assertFalse(summary["motion_started"])
+
+    def test_stand_only_does_not_bypass_battery_warning(self):
+        robot, summary = self.run_case(stand_only=True, mode="policy", phase="sit",
+            sits=True, battery_phase="warning")
         self.assertEqual(robot.posts, [])
         self.assertFalse(summary["motion_started"])
 

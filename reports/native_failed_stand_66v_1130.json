@@ -1,0 +1,204 @@
+{
+  "date": "2026-11-30",
+  "outcome": "Genuine failed seated-to-standing attempt; one stand request, no sit request.",
+  "operator_context": "User confirms untouched until tipping/catch. Robot already in enabled policy SIT before arming.",
+  "voltage_v_observed": [
+    6.5,
+    6.6
+  ],
+  "native_capture": {
+    "request": {
+      "op": "start",
+      "request_id": "e98e1b252e214c509b6428bb5a24c602",
+      "seconds": 30.0
+    },
+    "logger": {
+      "active": false,
+      "session": "e98e1b252e214c509b6428bb5a24c602",
+      "buffered_events": 1466,
+      "dropped_events": 0,
+      "last_error": null,
+      "path": "/app/data/native_policy_trace/e98e1b252e214c509b6428bb5a24c602.jsonl",
+      "reason": "requested_stop"
+    },
+    "http_samples": 211,
+    "http_frames_missing_from_native": [],
+    "complete_native_coverage": true,
+    "execute_requested": true
+  },
+  "parity": {
+    "trace": "logs/hardware/native_stand_only_66v_1130/native.jsonl",
+    "trace_sha256": "3173a67d277caa2c8e2f036c6a8f3c471463546131e58e21c7c655a0a3b807cd",
+    "counts": {
+      "metadata": 1,
+      "command": 389,
+      "feedback": 796,
+      "inference": 281,
+      "footer": 1
+    },
+    "dropped_events": 0,
+    "policy_sha256": {
+      "xgoduck_sitstand.onnx": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+      "xgoduck_walk.onnx": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f"
+    },
+    "policy_onnx_max_abs_error": 2.384185791015625e-07,
+    "matched_feedback_inputs": 281,
+    "previous_action_checks": 280,
+    "action_filter_checks": 280,
+    "action_target_checks": 281,
+    "command_modes": {
+      "2": 282,
+      "0": 107
+    },
+    "commands_echoed_in_feedback": 387,
+    "verdict": "Native policy/observation/filter math checks passed; physical dynamics not validated."
+  },
+  "http_capture": {
+    "target_hz": 50.0,
+    "execute_requested": true,
+    "stand_only": true,
+    "motion_started": true,
+    "aborted": true,
+    "samples": 211,
+    "elapsed_s": 5.60220476899849,
+    "limitations": [
+      "HTTP snapshots, not native inference/feedback event logging.",
+      "Exact actor observation, raw ONNX action, and policy input frame IDs unavailable.",
+      "No physical video or support-contact sensor is captured."
+    ],
+    "unique_mcu_frames": 211,
+    "sample_hz": 38.02273645861713,
+    "unique_feedback_hz": 38.20379710842007,
+    "median_http_roundtrip_ms": 24.522223,
+    "peak_filtered_tilt_deg": 105.12316243892822,
+    "final_mode": "off",
+    "final_enabled": false
+  },
+  "native_stand_inferences": 49,
+  "stand_command_vectors": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "native_timeline_s_from_first_stand": {
+    "walking_handoff": 1.005706096,
+    "first_disarm_submission": 1.298013947
+  },
+  "last_stand_phase": {
+    "measured_knees_deg": [
+      72.35164642333984,
+      -73.23076629638672
+    ],
+    "filtered_target_knees_deg": [
+      77.03035736083984,
+      -75.73590087890625
+    ],
+    "filtered_imu_pitch_deg": -11.658378161684261
+  },
+  "history_mismatch": {
+    "runtime_first_stand_resets_history": false,
+    "runtime_previous_knee_actions_rad": [
+      1.3256267309188843,
+      -1.2918957471847534
+    ],
+    "installed_source": "_advance_preparation_locked sets policy_needs_reset = name != stand",
+    "current_simulation_wrapper": "run_cycle resets previous and filtered actions at each command segment when a walking policy is supplied.",
+    "assessment": "Confirmed replay-semantic difference; correct/test offline before mass/inertia fitting. Not established as the cause."
+  },
+  "one_step_counterfactuals": [
+    {
+      "zero_previous_action": false,
+      "replace_gravity_with_level": false,
+      "raw_proposed_knee_targets_deg": [
+        82.20159912109375,
+        -80.75370025634766
+      ]
+    },
+    {
+      "zero_previous_action": true,
+      "replace_gravity_with_level": false,
+      "raw_proposed_knee_targets_deg": [
+        82.46121215820312,
+        -86.54695892333984
+      ]
+    },
+    {
+      "zero_previous_action": false,
+      "replace_gravity_with_level": true,
+      "raw_proposed_knee_targets_deg": [
+        73.03988647460938,
+        -73.74898529052734
+      ]
+    },
+    {
+      "zero_previous_action": true,
+      "replace_gravity_with_level": true,
+      "raw_proposed_knee_targets_deg": [
+        78.70441436767578,
+        -78.92473602294922
+      ]
+    }
+  ],
+  "counterfactual_limit": "Replacing actor inputs is not a closed-loop trajectory or a calibrated IMU correction. Zeroing previous action alone still proposes folded knees.",
+  "fit_window": "Use only data preceding first DISARM submission; exclude passive collapse and catch afterward.",
+  "limitations": [
+    "One low-voltage attempt; does not isolate battery causality or establish performance at higher voltage.",
+    "No independent torso tracking, contact force, motor torque/current, or exact catch time.",
+    "Filtered IMU frame alignment is still uncertain.",
+    "Logging/HTTP polling can affect control timing; use recorded timestamps, not an assumed exact 50 Hz."
+  ],
+  "final_state": {
+    "mode": "off",
+    "enabled": false,
+    "native_recording_active": false
+  },
+  "plot": "reports/native_failed_stand_66v_1130.png",
+  "local_raw_directory": "logs/hardware/native_stand_only_66v_1130",
+  "sha256": {
+    "native.jsonl": "3173a67d277caa2c8e2f036c6a8f3c471463546131e58e21c7c655a0a3b807cd",
+    "coverage.json": "5af522609f056126a527a281fbae5ad1c0991d1823f9dbdff1b2a27e6ca5e964",
+    "parity.json": "a0eca8a33a7c4500bba3ae7e07a88637c287b3d585d3f0bf6f99191cb7004c5c",
+    "http/status.jsonl": "57d3ddba170d160c3f60a7e24433529015f58050373af51a57d25af8b2a88648",
+    "http/events.jsonl": "996e102d9f1a2b640a15ff070f4b2b1d65e1c48c2f9dd437438cf71969fd2df4"
+  },
+  "next_action": "Correct/test action-history semantics and reproduce measured seated state/observation in simulation before fitting physics; keep sit mechanics unchanged.",
+  "seated_start_comparison_to_legacy_replay": {
+    "hardware_joint_deg_policy_order": [
+      3.076923131942749,
+      4.131868362426758,
+      -21.626373291015625,
+      72.0,
+      -1.0549451112747192,
+      24.52747344970703,
+      15.560439109802246,
+      1.9340659379959106,
+      -0.08791209012269974,
+      -4.043956279754639,
+      -3.780219793319702,
+      23.560440063476562,
+      -70.32967376708984,
+      -0.2637362778186798
+    ],
+    "sim_joint_deg_policy_order": [
+      0.22726620733737946,
+      3.831052780151367,
+      -20.964492797851562,
+      76.62540435791016,
+      -1.8356319665908813,
+      22.115394592285156,
+      18.928064346313477,
+      2.2996885776519775,
+      0.07125797122716904,
+      -3.8268864154815674,
+      -4.639392852783203,
+      23.71845817565918,
+      -74.01097869873047,
+      1.920444130897522
+    ],
+    "hardware_filtered_pitch_deg": -11.490655888885533,
+    "simulation_ideal_pitch_deg": -0.9215892553329468,
+    "note": "Different sensing/initial-state/history and voltage conditions; this is a measured-state mismatch, not an isolated mass fit."
+  }
+}

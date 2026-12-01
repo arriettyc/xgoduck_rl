@@ -415,7 +415,57 @@ cycle was sent. Next, investigate the captured sit-state/observation difference
 offline before another physical attempt. See the
 [attempt and coverage report](reports/sitstand_native_attempt2_1130.json).
 
-**Updated constraint, 2026-11-30:** do not prescribe a mechanical fix for the intermittent hardware sit failure; battery dependence remains a hypothesis. Retain the ordinary seated baseline unless evidence justifies a change. The target discussion below is diagnostic, not authorization to alter hardware.
+**Operator follow-up and scope, 2026-11-30:** the user reports two failed sit
+attempts followed by a successful third attempt and suspects low battery,
+mentioning a later approximately 6.4 V condition. Our captured no-sit attempt
+read 6.9 V on the servo bus; the earlier failed-ascent attempt started near
+7.3 V. These are different conditions, not a controlled voltage comparison.
+Low voltage is a plausible contributor, not an established sole cause.
+
+Per the user's instruction, **do not apply mechanical or geometry changes to
+fix sit**. Keep the existing sit behavior/target as the baseline and defer the
+seated-pose sweep below. Prioritize the failed stand. Before another powered
+comparison, charge with the normal charger and record bus voltage under load
+alongside native policy/feedback data. Only request stand after a genuine,
+settled sit. Preserve voltage context when reproducing the starting state in
+simulation; do not fit mass/inertia to the incomplete low-voltage no-sit trial.
+
+**Complete native failed ascent, 2026-11-30:** the user requested a stand-only
+test starting already seated at approximately 6.6 V and confirms the robot was
+untouched until tipping/catch. The coordinator armed immediately before the
+guarded three-second seated baseline and sent exactly one stand request, no
+sit request. Bus voltage ranged from 6.5 to 6.6 V. The runtime reported normal
+battery-protection state; protections were not disabled or changed.
+
+The capture has 796 native feedback events, 281 inference events including
+49 stand-policy frames, and zero recorder drops. Every one of the 211 HTTP
+frames is covered by native feedback. Exact observation, previous-action,
+filter, and target checks passed; offline ONNX maximum error was 2.39e-7.
+During stand, the actual command was `[0,0,0]` but knees remained near
++72.4°/−73.2° with targets near +77.0°/−75.7°. Walking took over 1.006 s
+after the first native stand inference; the guard's first DISARM submission
+was at 1.298 s. The capture ended with mode off and torque disabled. Exclude
+the passive collapse/catch after disarm from powered-dynamics fitting.
+
+The measured seated joints were broadly close to the prior simulated seated
+state (knee differences about 4°), but hardware filtered IMU pitch was about
+−11.5° versus approximately −0.9° ideal simulated pitch. Frame/alignment and
+physical orientation are not independently identified, so this does not justify
+applying an IMU offset. A further confirmed mismatch is that installed runtime
+preserves raw previous actions and EMA state on sit-to-stand; the simulation
+cycle wrapper resets them at command segments with walking handoff enabled.
+The later manual viewport and repeated V26 tests preserve this history correctly; the older cycle wrapper remains a distinct baseline. Continue comparing state/observations before fitting mass/inertia.
+Single-input ONNX counterfactuals still propose folded knees after zeroing
+history, so history reset alone is not established as the cause.
+
+The recorder now supports `--execute --stand-only` with measured-seat,
+settling, health, and battery-protection checks. Seven mocked control-flow
+checks validate the execution paths. No mechanics, gains, calibration, policy
+files, or runtime filter/history behavior were modified. This single low-voltage
+trial does not establish low battery as the sole failure cause. Evidence:
+[native failure report](reports/native_failed_stand_66v_1130.json) and
+[timeline](reports/native_failed_stand_66v_1130.png). Raw data remains local in
+`logs/hardware/native_stand_only_66v_1130/`.
 
 The task currently retains Microduck's seated joint targets while retargeting trunk heights. Validate these against the calibrated XgoDuck model rather than assuming the inherited pose transfers.
 
@@ -689,6 +739,7 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-11-30 | Captured an untouched physical attempt: sit settled; stand remained folded before the walking handoff and tipped afterward. Protective abort ended with torque off. | Capture native actor inputs/actions and verify policy identity before fitting dynamics or training. |
 | 2026-11-30 | Activated native logging with user approval; corrected contention losses; validated 801 feedback events and 385 actual shadow inferences against feedback/filter math and ONNX with torque off. | Operator readiness, then a native-logged physical SitStand attempt; monitor timing effects. |
 | 2026-11-30 | Powered attempt stayed standing under sit; native sit command/output parity verified. Disclosed native expiry before stand and control-timing degradation; fixed capture coordination and added a measured-seat gate. | Investigate the sit-state difference offline; do not fit ascent dynamics from this incomplete attempt. |
+| 2026-11-30 | Captured a complete, untouched failed ascent from seated at 6.5–6.6 V: zero drops, full native coverage, exact stand-command/output parity; identified preserved runtime action history versus reset simulation history. | Align replay semantics and reproduce recorded state/observations offline before physics fitting or training. |
 | 2026-11-30 | Recorded complete native failed ascent at 6.5–6.6 V; added V26 partial sensor filtering and recorded 20 repeated simulation ascents with no failures (maximum Stand tilt 6.87°). | Retain hardware trace for identification; do not label V26 a failure-fitted model. |
 | 2026-11-30 | Updated the objective to fine-tune one existing SitStand actor for ordinary sitting/standing plus varied fallen-pose recovery, with one-GPU shared-policy training and simulated hardware domain randomization. Rechecked LuwuDynamics main/branches/tags/releases; no public trainable XgoDuck checkpoint found there. | Recover and verify the installed XgoDuck ONNX actor; initialize/refit a critic; implement reset curriculum and recovery rewards before a training smoke test. |
 | 2026-11-30 | Rechecked runtime master/branches/releases and checksum-verified v0.3.9 source ZIP: no trainable checkpoint found in checked trees/source ZIP; identified newer SitStand ONNX referencing `model_2999.pt`, with changed MLP weights and installed-HOME-compatible metadata. | Compare old/new actors offline before choosing the actor to reconstruct; no policy replacement or latest-actor performance claim yet. |
