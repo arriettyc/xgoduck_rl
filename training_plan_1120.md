@@ -18,14 +18,15 @@ Keep the actor's existing 61-observation / 14-action interface and command encod
 - [x] Add experimental V26 gyro/velocity filtering; record an offline test and 20 repeated tests at 6.6 V. **No failed ascent reproduced.**
 - [x] Agree to extend the existing SitStand policy with fallen-pose recovery and simulated hardware domain randomization (2026-11-30).
 - [x] Recheck public LuwuDynamics checkpoint availability (2026-11-30); no trainable XgoDuck checkpoint found in the checked source branch, tags, or releases.
-- [ ] **NEXT: recover the `model_1250.pt`-derived actor from the installed v0.3.6 ONNX and verify parity**, then initialize/refit a critic with a fresh optimizer. Do not evaluate or select the newer ONNX as an initializer.
+- [x] Recover and verify the installed `model_1250.pt`-derived actor; borrow the Microduck `model_2250.pt` critic with a fresh Adam optimizer.
+- [ ] **NEXT: implement recovery resets/rewards and the mixed curriculum, then validate/refit the borrowed critic before substantial actor updates.** Do not evaluate or select the newer ONNX as an initializer.
 - [ ] Continue sim-to-hardware identification alongside task development, using the native trace to constrain actuator/sensor/contact uncertainty.
 - [ ] **3. Implement physically valid fallen-pose resets, a mixed reset curriculum, and recovery-compatible termination rules.**
 - [ ] **4. Fine-tune one shared SitStand/recovery policy on one GPU**, retaining normal SitStand episodes.
 - [ ] **5. Add recovery rewards and monitor old-behavior regressions.**
 - [ ] **6. Expand domain randomization, validate each pose family, and adapt runtime routing/handoff before hardware trials.**
 
-**Current status:** planning and simulator evaluations are complete; actor recovery, recovery-task implementation, and training have **not started**. V01–V25 are CoM sensitivity hypotheses; V26 adds partial sensor filtering to nominal physics. None is a verified hardware-failure fit. The repeated V26 check had 20/20 valid seated starts and successful ascents (5 fresh resets, 15 consecutive cycles), with maximum Stand tilt 6.87°; see [results](reports/sitstand_v26_repeated_1130.json).
+**Current status:** actor reconstruction and the Microduck-critic warm-start checkpoint are complete and validated. Recovery-task implementation, critic refitting and PPO training have **not started**. V01–V25 are CoM sensitivity hypotheses; V26 adds partial sensor filtering to nominal physics. None is a verified hardware-failure fit. The repeated V26 check had 20/20 valid seated starts and successful ascents (5 fresh resets, 15 consecutive cycles), with maximum Stand tilt 6.87°; see [results](reports/sitstand_v26_repeated_1130.json).
 
 **Updated training gate:** exact reproduction of the old failed ascent is no longer an absolute prerequisite for a simulation curriculum experiment. Before that experiment, require actor parity, valid reset states, plausible actuator/contact limits, runtime-aligned observation/action conventions, and a preserved nominal baseline. Continue fitting/validating against hardware data in parallel; simulator recovery success alone does not authorize deployment or establish transfer. The provisional trunk/battery CoM and inertia remain uncertain.
 
@@ -155,7 +156,7 @@ git clone --depth 1 --branch v0.3.6 https://github.com/LuwuDynamics/xgoduck_runt
 - [ ] Compare hardware target versus measured encoder trajectories, pitch/rate, and voltage/load through descent and ascent. Determine whether joint tracking fails before or after backward tipping.
 - [ ] Replay runtime IMU/velocity filtering against simulation or recorded sensor data. The nominal evaluation's ideal gravity and training observation delays do not reproduce the full runtime sensor pipeline.
 - [ ] Sweep plausible rearward trunk CoM and pitch inertia around the provisional calibration to test whether the unmeasured rear mass distribution explains tipping. Keep this diagnostic sweep separate from the nominal production model.
-- [ ] Use measured failures and sensitivity tests to constrain model changes, with speed/impact metrics as well as endpoint success. Under the updated recovery plan, continue identification alongside curriculum development rather than requiring an exact failure reproduction first. PPO requires a trainable actor: obtain a matching `.pt` or reconstruct the ONNX actor with verified parity and fresh critic/optimizer state (stage 4); the exported ONNX is not itself a resumable PPO checkpoint.
+- [ ] Use measured failures and sensitivity tests to constrain model changes, with speed/impact metrics as well as endpoint success. Under the updated recovery plan, continue identification alongside curriculum development rather than requiring an exact failure reproduction first. PPO requires a trainable actor: obtain a matching `.pt` or reconstruct the ONNX actor with verified parity, deliberate critic initialization and fresh optimizer state (stage 4); the exported ONNX is not itself a resumable PPO checkpoint.
 
 The calibrated mass change alone **did not reproduce the hardware failure**. Do not conclude that mass/CoM calibration is physically complete or that reward tuning is already sufficient. Revisit stage 3 targets using these diagnostics rather than assuming the inherited target necessarily makes the learned policy fall.
 
@@ -563,11 +564,33 @@ The latest ONNX graph and learned MLP parameters differ; this is not merely a fi
 
 ### Selected initializer: the model_1250-derived XgoDuck SitStand actor
 
-- [ ] Obtain the original `model_1250.pt` if released. Otherwise reconstruct its installed v0.3.6 ONNX actor in a differentiable PyTorch module, including normalization and activation semantics. Preserve installed HOME, joint order, observation slots, action scale, and previous **raw** action semantics. Pin ONNX SHA-256 `0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d`.
-- [ ] Verify the reconstructed actor versus that original ONNX on saved native inference inputs, nominal simulated observations, and sampled fallen-pose observations. Record maximum error and tolerance; do not begin PPO updates until parity passes. Existing ONNX/native parity does not itself verify this new reconstruction.
-- [ ] Save a new trainable warm-start checkpoint with provenance: source ONNX hash, graph/module mapping, normalization, task configuration, and HOME. Label it **recovered actor from model_1250 export**, not the original `model_1250.pt`. Actor reconstruction does not recover the original critic, optimizer, exploration distribution, or training state.
-- [ ] Initialize a fresh 74-input critic and optimizer; fit the critic on returns from the expanded task before substantial actor updates. Initialize exploration deliberately, preserve the initial actor normalization for parity, and evaluate later normalization adaptation for behavioral drift. Reset iteration, environment-step, and curriculum counters explicitly. If the full original checkpoint becomes available, inspect its state and deliberately choose the warm-start/reset strategy rather than blindly resuming its old curriculum.
-- [x] Keep the public Microduck `model_2250.pt` compatibility result as reference only. It is not the selected initializer, and its optimizer is not transferred to the recovered XgoDuck actor.
+- [x] Reconstruct the installed v0.3.6 ONNX actor in a differentiable PyTorch module, including normalization and activation semantics. Preserve installed HOME, joint order, observation slots, action scale, and previous **raw** action semantics. Pin ONNX SHA-256 `0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d`.
+- [x] Verify the reconstructed actor versus that original ONNX on saved native inference inputs, nominal simulated observations, and sampled fallen-pose observations. Record maximum error and tolerance; do not begin PPO updates until parity passes. Existing ONNX/native parity does not itself verify this new reconstruction.
+- [x] Save a new trainable warm-start checkpoint with provenance: source ONNX hash, graph/module mapping, normalization, task configuration, and HOME. Label it **recovered actor from model_1250 export**, not the original `model_1250.pt`. Actor reconstruction does not recover the original critic, optimizer, exploration distribution, or training state.
+- [x] Per the user's choice, initialize the **74-input critic from public Microduck `model_2250.pt`**, including its own normalizer, and create a **fresh Adam optimizer**. Verify strict loading, observation ordering, finite values/gradients and safe checkpoint reload. No donor actor or optimizer state is transferred.
+- [ ] Validate/refit that borrowed critic against returns from the expanded XgoDuck task before substantial actor updates. Similar network shapes do not establish correct value estimates for another robot, actor or reward/task distribution.
+- [x] Initialize a fresh exploration standard deviation of **0.2 rad per action** (an explicit initial choice, not recovered from ONNX). Preserve the recovered actor normalizer frozen; any later normalization adaptation requires an explicit behavioral-drift check. Save iteration/additional-iteration counters at zero; future training must also start environment/curriculum counters at zero.
+
+### Completed actor recovery and borrowed-critic checkpoint — 2026-11-30
+
+Artifact: `logs/warm_starts/sitstand1250_microduckcritic_1130/recovered_actor1250_microduckcritic2250.pt` (ignored by Git), SHA-256 `8ec51d094883d9999aa3df81d3f3942367fcb1fe3033b8f3d41c93f967818944`. The matching JSON provenance sits alongside it. The source Microduck checkpoint hash is `94a9519a9192c27b363d7dac6aa95f7b707d298e337a06e0bac9d4bf68a65d28`.
+
+| Validation inputs | Count | Maximum absolute actor-output difference versus installed ONNX |
+|---|---:|---:|
+| Synthetic inputs including varied fallen gravity orientations | 1,024 | 1.19e-6 |
+| Captured native failed-stand inference inputs | 281 | 2.38e-7 |
+| Actual calibrated installed-HOME simulator reset observations | 2 | 9.69e-8 |
+
+All 1,307 inputs passed `rtol=1e-4`, `atol=1e-5`. Strict actor/critic checkpoint reload, nonzero finite MLP gradients, frozen actor-normalization behavior, unchanged donor critic tensors and empty optimizer state passed. No optimizer update, physics rollout, newer-ONNX evaluation or hardware action was performed. Critic fit for the expanded task is **not validated**. See [recovery report](reports/sitstand_actor_recovery_1130.json).
+
+Reproduce into a new output directory (existing checkpoint files are not overwritten):
+
+```bash
+PYTHONPATH=scripts .venv/bin/python scripts/recover_sitstand_actor.py \
+  --out logs/warm_starts/sitstand1250_microduckcritic_recheck
+```
+
+**Loading requirement:** use `mjlab_microduck.actor_recovery.load_recovered_warm_start(algorithm, checkpoint_path)` on a freshly constructed PPO algorithm. It uses weights-only loading, strict actor/critic loading, a fresh optimizer state, and explicitly restores frozen actor normalization. Standard runner resume is not the selected loading path. The ONNX stores the normalization mean and effective divisor, but not original sample counts or exploration statistics: reconstructed `_std = divisor - eps`, `_var = _std²`, count zero, with updates disabled. The normalizer's freeze flag is not a state-dict tensor, so omitting this loader would silently discard that protection.
 
 ### Additional training budget and requested comparison
 
@@ -575,7 +598,7 @@ Interpret “1700-ish steps” as **additional PPO training iterations**, since 
 
 For an actor-only warm start, the new adaptation run begins at iteration/curriculum zero. Record `source_iteration=1250` and `additional_iterations` separately; do not set the new curriculum counter to 1250 or label recovered weights as an original checkpoint. Save intermediate checkpoints and stop to diagnose nonfinite updates or major ordinary-SitStand regression instead of running out the budget blindly.
 
-The requested endpoint comparison is our fine-tuned model versus the **actual trainable `model_2999.pt`**, if it becomes available. That comparison is currently blocked by the missing original checkpoint. Do not silently substitute evaluation of the newer ONNX, which the user declined. Meanwhile compare our checkpoints against the unchanged **1250-derived baseline** on paired ordinary SitStand and held-out recovery pose families. Report that the 2999 comparison is pending, not completed. Similar iteration labels alone do not establish matched training conditions, especially with the expanded recovery curriculum and a fresh critic/optimizer.
+The requested endpoint comparison is our fine-tuned model versus the **actual trainable `model_2999.pt`**, if it becomes available. That comparison is currently blocked by the missing original checkpoint. Do not silently substitute evaluation of the newer ONNX, which the user declined. Meanwhile compare our checkpoints against the unchanged **1250-derived baseline** on paired ordinary SitStand and held-out recovery pose families. Report that the 2999 comparison is pending, not completed. Similar iteration labels alone do not establish matched training conditions, especially with the expanded recovery curriculum, borrowed critic and fresh optimizer.
 
 ### One-GPU training experiment
 
@@ -670,3 +693,4 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-11-30 | Updated the objective to fine-tune one existing SitStand actor for ordinary sitting/standing plus varied fallen-pose recovery, with one-GPU shared-policy training and simulated hardware domain randomization. Rechecked LuwuDynamics main/branches/tags/releases; no public trainable XgoDuck checkpoint found there. | Recover and verify the installed XgoDuck ONNX actor; initialize/refit a critic; implement reset curriculum and recovery rewards before a training smoke test. |
 | 2026-11-30 | Rechecked runtime master/branches/releases and checksum-verified v0.3.9 source ZIP: no trainable checkpoint found in checked trees/source ZIP; identified newer SitStand ONNX referencing `model_2999.pt`, with changed MLP weights and installed-HOME-compatible metadata. | Compare old/new actors offline before choosing the actor to reconstruct; no policy replacement or latest-actor performance claim yet. |
 | 2026-11-30 | User selected the 1250-derived actor exclusively and declined newer-ONNX evaluation. Planned approximately 1,749 additional PPO iterations; original 1250/2999 trainable checkpoints remain unavailable. | Reconstruct and verify the installed actor; implement recovery curriculum and train with fresh critic/optimizer state. Compare against the unchanged 1250-derived baseline; actual 2999 checkpoint comparison awaits its release. |
+| 2026-11-30 | Recovered the installed 1250-derived actor from ONNX and borrowed the public Microduck 2250 critic; saved a trainable checkpoint with fresh Adam/exploration and frozen recovered actor normalization. All 1,307 actor parity inputs, strict safe reload, gradient and optimizer-state checks passed. | Implement recovery resets/rewards/curriculum, then validate/refit the borrowed critic before actor fine-tuning. No training iterations performed. |

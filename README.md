@@ -199,6 +199,29 @@ See `reports/sitstand_v26_repeated_1130.json`.
 
 The running comparison service is `xgoduck-variants-viewport`.
 
+## Recovered SitStand training initializer
+
+The installed 1250-derived ONNX actor can be reconstructed as a trainable
+PyTorch network and paired with the public Microduck 2250 critic:
+
+```bash
+PYTHONPATH=scripts uv run python scripts/recover_sitstand_actor.py
+```
+
+This requires the local source ONNX, Microduck checkpoint bundle and native
+capture referenced in `training_plan_1120.md`. It writes a local warm-start
+checkpoint under `logs/warm_starts/`, verifies ONNX parity, actual target reset
+observations, gradients and strict reload, and performs no training updates.
+The script refuses to overwrite an existing checkpoint; use a new `--out`
+directory when repeating it.
+
+Load with `mjlab_microduck.actor_recovery.load_recovered_warm_start` on a new PPO
+algorithm. This restores the recovered actor's frozen normalization and fresh
+optimizer state; ordinary runner resume does not restore that normalization
+rule. The borrowed critic requires value validation/refitting for the new task.
+See [training plan](training_plan_1120.md) and
+[validation report](reports/sitstand_actor_recovery_1130.json).
+
 ## Train
 
 From the repository root:

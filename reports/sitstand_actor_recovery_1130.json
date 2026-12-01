@@ -1,0 +1,133 @@
+{
+  "date": "2026-11-30",
+  "checkpoint": "logs/warm_starts/sitstand1250_microduckcritic_1130/recovered_actor1250_microduckcritic2250.pt",
+  "checkpoint_sha256": "8ec51d094883d9999aa3df81d3f3942367fcb1fe3033b8f3d41c93f967818944",
+  "provenance": {
+    "kind": "sitstand_1250_actor_microduck_critic_warm_start",
+    "source_actor_sha256": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+    "source_iteration": 1250,
+    "source_critic_sha256": "94a9519a9192c27b363d7dac6aa95f7b707d298e337a06e0bac9d4bf68a65d28",
+    "source_critic_iteration": 2250,
+    "actor_normalization": "frozen; recovered std=ONNX_divisor-eps; variance=std^2; count=0 is not original sample count",
+    "initial_exploration_std_rad": 0.2,
+    "exploration_recovered": false,
+    "optimizer": "fresh Adam, no moments transferred",
+    "additional_iterations": 0,
+    "task": "Mjlab-SitStand-Flat-XgoDuck-RuntimeHome",
+    "runtime_profile": {
+      "schema": 1,
+      "source_commit": "3f9db11c376030d234c5b1299862211e87b590f1",
+      "source": "Read-only hardware status and installed-build source audit, 2026-11-26",
+      "joint_order": [
+        "left_hip_yaw",
+        "left_hip_roll",
+        "left_hip_pitch",
+        "left_knee",
+        "left_ankle",
+        "neck_pitch",
+        "head_pitch",
+        "head_yaw",
+        "head_roll",
+        "right_hip_yaw",
+        "right_hip_roll",
+        "right_hip_pitch",
+        "right_knee",
+        "right_ankle"
+      ],
+      "home_deg": [
+        0,
+        -5,
+        -22,
+        -2,
+        20,
+        20,
+        20,
+        0,
+        0,
+        0,
+        5,
+        22,
+        2,
+        -20
+      ],
+      "action_scale": 1.0,
+      "action_alpha_leg": 0.35,
+      "action_alpha_head": 0.45,
+      "control_hz": 50.0,
+      "stand_handoff_s": 1.0,
+      "servo_kp": 5,
+      "servo_kd": 10,
+      "note": "KD 10 is measured hardware configuration, not a mapped MuJoCo D gain. Runtime HOME is an observation/action reference; it does not change mechanical joint zero."
+    },
+    "critic_status": "borrowed initialization only; must validate/refit for XgoDuck recovery",
+    "required_loader": "mjlab_microduck.actor_recovery.load_recovered_warm_start",
+    "warning": "Do not use ordinary resume: frozen normalizer policy is not stored in state_dict. Reset runner/environment/curriculum counters."
+  },
+  "source_onnx_metadata": {
+    "run_path": "/root/gpufree-data/xgoduck_rl_walk_v1_test_20261020/logs/rsl_rl/xgoduck_sitstand/2026-10-29_12-18-46_sitstand22_backlash1p5_fresh_4096x24_20261029_121835/model_1250.pt",
+    "joint_names": "left_hip_yaw,left_hip_roll,left_hip_pitch,left_knee,left_ankle,neck_pitch,head_pitch,head_yaw,head_roll,right_hip_yaw,right_hip_roll,right_hip_pitch,right_knee,right_ankle",
+    "joint_stiffness": "1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000,1.000",
+    "joint_damping": "0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0.000",
+    "default_joint_pos": "0.000,-0.087,-0.384,-0.005,0.384,0.349,0.349,0.000,0.000,0.000,0.087,0.384,0.005,-0.384",
+    "command_names": "twist,head_pose",
+    "observation_names": "base_ang_vel,projected_gravity,joint_pos,joint_vel,actions,command,head_command,body_command",
+    "action_scale": "1.0"
+  },
+  "parity": {
+    "synthetic_including_fallen_gravity": {
+      "samples": 1024,
+      "max_abs_error": 1.1920928955078125e-06
+    },
+    "native_failed_stand_inputs": {
+      "samples": 281,
+      "max_abs_error": 2.384185791015625e-07
+    },
+    "installed_home_sim_reset": {
+      "samples": 2,
+      "max_abs_error": 9.685754776000977e-08
+    }
+  },
+  "tolerance": {
+    "rtol": 0.0001,
+    "atol": 1e-05
+  },
+  "strict_actor_critic_reload": true,
+  "gradients_finite_nonzero": true,
+  "actor_normalization_frozen_verified": true,
+  "optimizer_state_entries": 0,
+  "initial_critic_values_on_target_resets": [
+    18.652889251708984,
+    18.652889251708984
+  ],
+  "critic_observation_order_verified": [
+    "base_lin_vel",
+    "base_ang_vel",
+    "projected_gravity",
+    "joint_pos",
+    "joint_vel",
+    "actions",
+    "command",
+    "foot_air_time",
+    "foot_contact",
+    "foot_contact_forces",
+    "head_command",
+    "body_command"
+  ],
+  "critic_fit_validated": false,
+  "training_iterations_performed": 0,
+  "physics_steps_performed": 0,
+  "packages": {
+    "torch": "2.9.1",
+    "onnx": "1.22.0",
+    "onnxruntime": "1.24.4",
+    "rsl-rl-lib": "5.0.1",
+    "mjlab": "1.3.0"
+  },
+  "additional_checks": {
+    "wrong_source_hash_rejected": true,
+    "invalid_exploration_std_rejected": true,
+    "loader_learning_rate_synchronized": true,
+    "normalization_still_frozen_after_reload": true,
+    "stochastic_action_sampling_finite": true
+  }
+}
