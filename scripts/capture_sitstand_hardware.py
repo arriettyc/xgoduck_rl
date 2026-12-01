@@ -31,10 +31,14 @@ def main():
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--from-hold", action="store_true",
                         help="With --execute, switch an already torque-on upright HOLD to policy before baseline")
+    parser.add_argument("--stand-only", action="store_true",
+                        help="With --execute, start from an already settled policy SIT; do not send sit")
     parser.add_argument("--hz", type=float, default=50.)
     args = parser.parse_args()
     if args.from_hold and not args.execute:
         parser.error("--from-hold requires --execute")
+    if args.stand_only and (not args.execute or args.from_hold):
+        parser.error("--stand-only requires --execute and cannot use --from-hold")
     if not 1 <= args.hz <= 100:
         parser.error("Sampling rate must be between 1 and 100 Hz")
     url = urlsplit(args.base_url)
@@ -154,13 +158,26 @@ def main():
                 and latest.get("full_robot_ready") and not latest.get("missing_joint_ids")
                 and not latest.get("fault_hold") and not latest.get("last_error")
                 and latest.get("recovery", {}).get("phase") == "walk"
-                and latest.get("sitstand", {}).get("phase") == "idle"
-                and max(tilt(r["status"]) for r in recent) < 15
+                and latest.get("sitstand", {}).get("phase") == ("sit" if args.stand_only else "idle")
+                and max(tilt(r["status"]) for r in recent) < (25 if args.stand_only else 15)
+                and latest.get("battery", {}).get("phase", "normal") == "normal"
+                and not latest.get("battery", {}).get("low", False)
                 and all(abs(v) < 1e-6 for v in latest.get("command", [1]))
                 and unique_rate >= 25
                 and latest["loop_missed"]-first["loop_missed"] <= 15)
+            if args.stand_only:
+                ready = ready and all(
+                    dict(zip(r["status"]["motors"], r["status"]["angles"])).get(13, 0.) > 45
+                    and dict(zip(r["status"]["motors"], r["status"]["angles"])).get(23, 0.) < -45
+                    and math.sqrt(sum(v*v for v in r["status"]["gyro_corrected"])) < 20
+                    for r in recent)
             if not ready:
                 event("preflight_rejected", message="Readiness or logging-quality check failed; no motion sent")
+            elif args.stand_only:
+                motion_started = True
+                stage = "stand"
+                post("/api/sitstand", {"action": "stand"})
+                capture(5., guarded=True)
             else:
                 motion_started = True
                 stage = "sit"
@@ -199,6 +216,7 @@ def main():
         status_file.close()
         events_file.close()
         summary = {"target_hz": args.hz, "execute_requested": args.execute,
+            "stand_only": args.stand_only,
             "motion_started": motion_started, "aborted": aborted, "samples": len(rows),
             "elapsed_s": time.monotonic()-started,
             "limitations": ["HTTP snapshots, not native inference/feedback event logging.",
