@@ -1,0 +1,236 @@
+{
+  "date": "2026-12-01",
+  "capture": "logs/hardware/native_fullcharge_sitstand_1201",
+  "trace_sha256": "8972d9861b45322c494861b0d1a2f351c7e83c8ea18329ed6c6eecc51e937fc8",
+  "operator_confirmation": "Untouched; sit completed, then stand failed",
+  "counts": {
+    "metadata": 1,
+    "feedback": 1320,
+    "command": 634,
+    "inference": 458,
+    "footer": 1
+  },
+  "stand_inferences": 47,
+  "coverage": {
+    "request": {
+      "op": "start",
+      "request_id": "69bfc82c625a481b89e9458019336996",
+      "seconds": 30.0
+    },
+    "logger": {
+      "active": false,
+      "session": "69bfc82c625a481b89e9458019336996",
+      "buffered_events": 2412,
+      "dropped_events": 0,
+      "last_error": null,
+      "path": "/app/data/native_policy_trace/69bfc82c625a481b89e9458019336996.jsonl",
+      "reason": "requested_stop"
+    },
+    "http_samples": 357,
+    "http_frames_missing_from_native": [],
+    "complete_native_coverage": true,
+    "execute_requested": true
+  },
+  "parity": {
+    "trace": "logs/hardware/native_fullcharge_sitstand_1201/native.jsonl",
+    "trace_sha256": "8972d9861b45322c494861b0d1a2f351c7e83c8ea18329ed6c6eecc51e937fc8",
+    "counts": {
+      "metadata": 1,
+      "feedback": 1320,
+      "command": 634,
+      "inference": 458,
+      "footer": 1
+    },
+    "dropped_events": 0,
+    "policy_sha256": {
+      "xgoduck_walk.onnx": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f",
+      "xgoduck_sitstand.onnx": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d"
+    },
+    "policy_onnx_max_abs_error": 2.384185791015625e-07,
+    "matched_feedback_inputs": 458,
+    "previous_action_checks": 458,
+    "action_filter_checks": 458,
+    "action_target_checks": 458,
+    "command_modes": {
+      "3": 69,
+      "2": 458,
+      "0": 107
+    },
+    "commands_echoed_in_feedback": 629,
+    "verdict": "Native policy/observation/filter math checks passed; physical dynamics not validated."
+  },
+  "phases": {
+    "baseline": {
+      "feedback_samples": 465,
+      "unique_voltage_packets": 5,
+      "voltage_min_median_max_v": [
+        7.8,
+        7.9,
+        8.0
+      ],
+      "last_measured_knees_deg": [
+        -2.6373627185821533,
+        0.7032967209815979
+      ],
+      "last_target_knees_deg": [
+        -4.899381637573242,
+        3.713855266571045
+      ],
+      "filtered_pitch_first_last_deg": [
+        3.1200009817700876,
+        4.491529584305714
+      ],
+      "tracking_rmse_deg_per_policy_joint": [
+        0.1530379402735832,
+        0.14046044277318595,
+        2.0540531553756236,
+        2.0211929525877634,
+        0.4328524624842091,
+        2.331406049923426,
+        0.16337018944770162,
+        0.23073190207823174,
+        0.23953728685155495,
+        1.362101671841794,
+        3.983722941985461,
+        0.9670762461557398,
+        2.5837963072066263,
+        0.9396231632120422
+      ]
+    },
+    "sit": {
+      "feedback_samples": 506,
+      "unique_voltage_packets": 6,
+      "voltage_min_median_max_v": [
+        7.7,
+        7.8,
+        7.9
+      ],
+      "last_measured_knees_deg": [
+        71.82417297363281,
+        -71.12088012695312
+      ],
+      "last_target_knees_deg": [
+        73.5919189453125,
+        -72.8863525390625
+      ],
+      "filtered_pitch_first_last_deg": [
+        4.498860100489352,
+        -11.477198337001484
+      ],
+      "tracking_rmse_deg_per_policy_joint": [
+        2.339821283431554,
+        4.945230973160583,
+        3.6320146134984634,
+        8.651359515859667,
+        3.241981610595272,
+        3.260546001623101,
+        2.7903380691524964,
+        1.52517529285367,
+        2.9105993348399926,
+        2.6222009131709796,
+        5.901355200828587,
+        5.362726507113792,
+        8.843644445437029,
+        6.147150705961954
+      ]
+    },
+    "stand": {
+      "feedback_samples": 104,
+      "unique_voltage_packets": 3,
+      "voltage_min_median_max_v": [
+        7.7,
+        7.8,
+        7.9
+      ],
+      "last_measured_knees_deg": [
+        72.52747344970703,
+        -73.93406677246094
+      ],
+      "last_target_knees_deg": [
+        76.46601104736328,
+        -76.2509536743164
+      ],
+      "filtered_pitch_first_last_deg": [
+        -11.475161180495126,
+        -12.096113127770243
+      ],
+      "tracking_rmse_deg_per_policy_joint": [
+        2.6523650045258336,
+        7.2641167713012775,
+        4.875450624286092,
+        4.500178853555011,
+        9.14581855387975,
+        6.138061685056511,
+        3.5112937687154613,
+        0.88702147180921,
+        0.9154256031130117,
+        0.6759924918364508,
+        11.048804682250871,
+        3.2959424079412933,
+        3.11385991967062,
+        2.5555668769453117
+      ]
+    },
+    "walking_handoff": {
+      "feedback_samples": 31,
+      "unique_voltage_packets": 1,
+      "voltage_min_median_max_v": [
+        7.7,
+        7.7,
+        7.8
+      ],
+      "last_measured_knees_deg": [
+        36.74725341796875,
+        -23.120878219604492
+      ],
+      "last_target_knees_deg": [
+        -26.812458038330078,
+        -30.668292999267578
+      ],
+      "filtered_pitch_first_last_deg": [
+        -12.094037263983912,
+        -68.79914181537832
+      ],
+      "tracking_rmse_deg_per_policy_joint": [
+        19.182063527792547,
+        18.375261912024914,
+        44.90711018301701,
+        48.278509029115895,
+        41.229117829655884,
+        9.441329179149811,
+        10.120145558354512,
+        39.535709870422274,
+        24.936195910065752,
+        11.480669436001014,
+        25.91346143524701,
+        90.84733453223772,
+        46.50982049455063,
+        22.084152974956066
+      ]
+    }
+  },
+  "native_timing_s_from_first_stand_inference": {
+    "walk_handoff": 1.038481903,
+    "first_disarm_submission": 1.350938026
+  },
+  "inference_interval_ms": {
+    "median": 20.266045,
+    "p99": 41.001894199999995,
+    "max": 66.486735
+  },
+  "http_missed_control_loops_delta": 25,
+  "final_state": {
+    "mode": "off",
+    "enabled": false,
+    "voltage_v": 8.0
+  },
+  "conclusion": "Stand failed while charged, with folded knee targets during Stand. Low battery is not a sufficient explanation; this does not identify a unique mechanical cause.",
+  "limitations": [
+    "Filtered gravity is not an independently measured torso attitude; IMU alignment/bias remains unresolved.",
+    "Voltage packets are cached, quantized per-servo readings, not 100 Hz independent voltage measurements.",
+    "No measured motor torque/current, contact forces, physical video or independent body position.",
+    "One supported-by-operator-readiness but untouched-until-tipping/catch trial; no post-DISARM dynamics are fitted.",
+    "No unique head/trunk CoM, inertia, friction or motor-strength estimate follows from this single trajectory.",
+    "Native logger has zero drops, but control-loop timing still has misses; recording can affect timing."
+  ]
+}

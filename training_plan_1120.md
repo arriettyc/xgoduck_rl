@@ -1,4 +1,4 @@
-# XgoDuck SitStand training plan — created 2026-11-20, updated 2026-11-30
+# XgoDuck SitStand training plan — created 2026-11-20, updated 2026-12-01
 
 ## Objective
 
@@ -15,6 +15,7 @@ Keep the actor's existing 61-observation / 14-action interface and command encod
 - [x] **2. Evaluate the bundled existing policy on the calibrated model** and audit the installed runtime.
 - [x] Build calibrated MuJoCo scenes, installed-HOME task, and 25 head-CoM variants.
 - [x] Capture the complete native failed ascent at 6.5–6.6 V; verify installed ONNX/input/action parity.
+- [x] Capture a charged, untouched full sit→stand attempt (2026-12-01), verify native parity, and apply recorded state/targets/supply to an isolated mechanical replay. Stand still failed at 7.7–7.9 V; body-motion fit remains unresolved.
 - [x] Add experimental V26 gyro/velocity filtering; record an offline test and 20 repeated tests at 6.6 V. **No failed ascent reproduced.**
 - [x] Agree to extend the existing SitStand policy with fallen-pose recovery and simulated hardware domain randomization (2026-11-30).
 - [x] Recheck public LuwuDynamics checkpoint availability (2026-11-30); no trainable XgoDuck checkpoint found in the checked source branch, tags, or releases.
@@ -477,6 +478,22 @@ Investigate weight transfer before deep folding on descent and before leg extens
 
 After selecting a pose, remeasure settled seated height and update pose rewards, composite rewards, reset targets, and command height targets consistently.
 
+### Charged hardware capture and measured-input replay — 2026-12-01
+
+The user charged the battery and confirmed the robot was upright, clear of support and untouched until tipping/catch. One guarded full cycle was recorded: **sit completed normally; stand failed**. Installed SitStand and Walk hashes match the prior baseline. Native coverage has 1,320 feedback events, 458 inferences (47 Stand) and 634 commands, zero recorder drops, and all 357 HTTP snapshots covered. All 458 inference input/history/EMA/target checks passed; ONNX maximum absolute error was 2.38e-7.
+
+During Stand, servo voltage readings were **7.7–7.9 V**, knees remained approximately **+72.5°/−73.9°**, and board targets remained **+76.5°/−76.3°**. Native walking handoff was 1.038 s and first DISARM submission 1.351 s after first Stand inference. The robot ended mode off, torque disabled. The failure therefore persists at charged voltage; low battery is not a sufficient explanation. Timing remains a confound: the HTTP window reported 25 missed control loops, despite zero native recorder drops. Do not fit post-DISARM collapse/catch or assume the logger has no timing impact.
+
+Applied data to the simulator through a separate, auditable profile and replay:
+
+- `robot/xgoduck/sitstand_hardware_fullcharge_1201.json` records measured seated joints, supply range, actor history, source hash and explicit unidentified properties.
+- `robot/hardware_replay.py` applies measured loaded supply without counting voltage sag twice and seeds recorded joint positions. Mass, CoM, inertia, contact/friction/backlash and BAM motor constants remain unchanged.
+- `scripts/replay_native_mechanics.py` feeds actual board-reported targets through the BAM physics, comparing measured supply against a 6.6 V reference, and level-body versus filtered-gravity-as-body initial-orientation hypotheses. No actor inference or action EMA is added to targets that are already filtered. It preserves the assumed 15 ms model delay, samples targets/supply at 50 Hz and excludes post-DISARM samples.
+
+Full-cycle replay had roughly 2.37–2.46° aggregate encoder RMSE before handoff, but the simulated body tipped during descent, unlike the operator-confirmed normal hardware sit. Stand-only replay likewise does not validate the body motion. **This is measured-input application, not an identified mechanical fit or a closed-loop failure-reproducing policy model.** Do not promote it into the training model merely because recorded folded targets prevent ascent. IMU attitude/torso alignment and actual contact/body motion need independent constraints; joint tracking alone does not identify inertia or actuator strength.
+
+Evidence: [capture report](reports/fullcharge_sitstand_1201.json), [mechanical replay report](reports/fullcharge_mechanical_replay_1201.json), [full-cycle comparison](reports/fullcharge_mechanical_replay_1201.png), [stand-only comparison](reports/fullcharge_mechanical_stand_replay_1201.png). Raw data is local under `logs/hardware/native_fullcharge_sitstand_1201/`; simulation traces are in `logs/evaluation/mechanical_replay_1201/` and `logs/evaluation/mechanical_stand_replay_1201/`. No recovery training, hardware calibration/gain/mechanical change, or additional motion was performed.
+
 ### Fallen-pose curriculum — planned, not implemented
 
 1. Preserve easy episodes: default standing, seated hold, normal descent/ascent, then moderately tipped seated poses.
@@ -745,3 +762,4 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-11-30 | Rechecked runtime master/branches/releases and checksum-verified v0.3.9 source ZIP: no trainable checkpoint found in checked trees/source ZIP; identified newer SitStand ONNX referencing `model_2999.pt`, with changed MLP weights and installed-HOME-compatible metadata. | Compare old/new actors offline before choosing the actor to reconstruct; no policy replacement or latest-actor performance claim yet. |
 | 2026-11-30 | User selected the 1250-derived actor exclusively and declined newer-ONNX evaluation. Planned approximately 1,749 additional PPO iterations; original 1250/2999 trainable checkpoints remain unavailable. | Reconstruct and verify the installed actor; implement recovery curriculum and train with fresh critic/optimizer state. Compare against the unchanged 1250-derived baseline; actual 2999 checkpoint comparison awaits its release. |
 | 2026-11-30 | Recovered the installed 1250-derived actor from ONNX and borrowed the public Microduck 2250 critic; saved a trainable checkpoint with fresh Adam/exploration and frozen recovered actor normalization. All 1,307 actor parity inputs, strict safe reload, gradient and optimizer-state checks passed. | Implement recovery resets/rewards/curriculum, then validate/refit the borrowed critic before actor fine-tuning. No training iterations performed. |
+| 2026-12-01 | Recorded one charged untouched sit→stand cycle: normal sit, failed stand at 7.7–7.9 V; native recording complete and parity verified. Applied measured initial joints, board targets and loaded supply to isolated MuJoCo/BAM replays; joint tracking is close but body motion differs, including a simulated tip during descent. Robot ended torque off. | Preserve the diagnostic profile and recordings; constrain body/contact/actuator uncertainty before calling mechanics fitted. Continue the single-policy recovery-task plan without claiming that this replay is a trained or failure-calibrated model. |

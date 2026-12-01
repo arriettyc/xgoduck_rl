@@ -199,6 +199,30 @@ See `reports/sitstand_v26_repeated_1130.json`.
 
 The running comparison service is `xgoduck-variants-viewport`.
 
+## Charged hardware dynamics replay
+
+The 2026-12-01 charged hardware capture includes a normal sit followed by a
+failed stand at 7.7–7.9 V. Native inputs/actions/feedback have complete coverage
+and verified policy parity. Raw files remain local; summaries and plots are in
+[the capture report](reports/fullcharge_sitstand_1201.json) and
+[the mechanical replay report](reports/fullcharge_mechanical_replay_1201.json).
+
+```bash
+PYTHONPATH=scripts uv run python scripts/analyze_fullcharge_sitstand.py
+PYTHONPATH=scripts uv run python scripts/replay_native_mechanics.py
+PYTHONPATH=scripts uv run python scripts/replay_native_mechanics.py \
+  --segment stand --out logs/evaluation/mechanical_stand_replay_1201
+```
+
+The replay requires the original local native capture. It applies recorded
+initial joints, board targets and measured loaded voltage to the existing
+MuJoCo/BAM physics, with explicit initial-attitude hypotheses. No actor inference
+is performed and post-DISARM data is excluded. The body motion still differs
+from hardware, so this is not a fitted training model or a new viewport variant.
+Mass, CoM, inertia and motor constants are unchanged; the 15 ms lag and friction
+remain assumptions. Do not use the replay's imposed target trajectory as a
+trainable recovery policy.
+
 ## Recovered SitStand training initializer
 
 The installed 1250-derived ONNX actor can be reconstructed as a trainable

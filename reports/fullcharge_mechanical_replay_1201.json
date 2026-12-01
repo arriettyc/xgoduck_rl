@@ -1,0 +1,256 @@
+{
+  "date": "2026-12-01",
+  "capture_report": "reports/fullcharge_sitstand_1201.json",
+  "profile": "src/mjlab_microduck/robot/xgoduck/sitstand_hardware_fullcharge_1201.json",
+  "runs": {
+    "full": {
+      "date": "2026-12-01",
+      "profile": "src/mjlab_microduck/robot/xgoduck/sitstand_hardware_fullcharge_1201.json",
+      "segment": "full",
+      "kind": "open_loop_board_target_mechanical_replay",
+      "cases": [
+        "measured_supply_level_body",
+        "measured_supply_gravity_as_body",
+        "6p6V_reference_level_body",
+        "6p6V_reference_gravity_as_body"
+      ],
+      "steps": 552,
+      "dt_s": 0.02,
+      "duration_s": 11.040000000000001,
+      "stand_start_s": 9.690004,
+      "walk_handoff_s": 10.7401,
+      "per_case_pre_handoff_joint_rmse_deg": [
+        [
+          0.7973827892380503,
+          2.4437400931527553,
+          1.2043704705135303,
+          3.209815583744422,
+          1.976506432211444,
+          1.81327840688627,
+          2.5277361610836158,
+          1.425277630272554,
+          1.3845814352494106,
+          1.4750190645938854,
+          4.000211189860745,
+          2.2874879643579096,
+          3.4721687123586156,
+          2.7004351135895104
+        ],
+        [
+          0.8712551061882031,
+          2.309903530104217,
+          1.244373821371782,
+          3.263227422003386,
+          2.0035017608764307,
+          1.9466973760521409,
+          2.5861818314949128,
+          1.4532592103146067,
+          1.2622994045316902,
+          1.2964003806500348,
+          4.000865081499763,
+          2.2210003613787164,
+          3.5823223209215027,
+          2.7601369358465933
+        ],
+        [
+          0.8932826342967312,
+          2.255040873655901,
+          2.5476445594019257,
+          3.0722566478725017,
+          1.7661325554321619,
+          2.818471668161027,
+          3.0930087912865525,
+          1.502246874062522,
+          1.569369466372949,
+          0.9248810681203459,
+          3.4329990649880875,
+          1.9095347339132829,
+          3.2188481246362866,
+          2.5886069521718524
+        ],
+        [
+          0.8619528854928583,
+          2.2628966522415115,
+          2.3662428316867197,
+          3.2109200291127267,
+          1.8713745996981037,
+          2.7587845123670367,
+          3.1870495597053385,
+          1.5733911124799185,
+          1.5801996274212802,
+          0.9126421826936044,
+          3.4456103225180965,
+          1.8376677299940807,
+          3.5771935178085355,
+          2.856974110618101
+        ]
+      ],
+      "per_case_pre_handoff_mean_joint_rmse_deg": [
+        2.3702301735774607,
+        2.3838896011410067,
+        2.3980776961367667,
+        2.4648438128373233
+      ],
+      "mass_kg": 0.87,
+      "effective_supply_asserted": true,
+      "board_targets_asserted": true,
+      "fit_performed": false,
+      "closed_loop_failure_model_validated": false,
+      "assumptions": [
+        "Fixed 15 ms model command lag, friction 0.5 and unchanged BAM/backlash/contact/inertia parameters.",
+        "Two initial body attitudes: level, or measured filtered gravity treated as true gravity. Neither is an independently measured torso reference.",
+        "Initial latent backlash and root/joint velocities zero; initial height computed for 1 mm collision-mesh floor clearance.",
+        "Recorded board targets are already policy/EMA outputs; no second actor inference or action EMA.",
+        "Supply is the median cached servo voltage per feedback sample, resampled at 50 Hz; sag disabled to avoid counting measured sag twice.",
+        "Applied-target timeline sampled at 50 Hz; 15 ms lag is an uncertainty assumption, not a newly identified motor delay.",
+        "All samples after first DISARM excluded. Pre-handoff RMSE avoids uninstrumented tipping/catch contacts."
+      ],
+      "conclusion": "Measured input/state data applied to existing physics only. Command-stream replay is not a closed-loop failure reproduction or an identified mechanical fit.",
+      "per_case_peak_simulated_tilt_deg": [
+        87.5801010131836,
+        87.53289794921875,
+        88.48098754882812,
+        87.75604248046875
+      ],
+      "per_case_peak_simulated_tilt_before_stand_deg": [
+        87.44432067871094,
+        87.44884490966797,
+        88.48098754882812,
+        87.6502914428711
+      ],
+      "simulated_tip_before_stand": [
+        true,
+        true,
+        true,
+        true
+      ],
+      "failure_mode_match_validated": false,
+      "body_motion_note": "The full command replay tips during descent although the operator confirmed a normal physical sit. Joint tracking agreement alone does not establish a body-dynamics match.",
+      "event_time_reference": "Replay event markers use MCU input-sample timestamps; native host inference/disarm intervals are in the capture report."
+    },
+    "stand": {
+      "date": "2026-12-01",
+      "profile": "src/mjlab_microduck/robot/xgoduck/sitstand_hardware_fullcharge_1201.json",
+      "segment": "stand",
+      "kind": "open_loop_board_target_mechanical_replay",
+      "cases": [
+        "measured_supply_level_body",
+        "measured_supply_gravity_as_body",
+        "6p6V_reference_level_body",
+        "6p6V_reference_gravity_as_body"
+      ],
+      "steps": 67,
+      "dt_s": 0.02,
+      "duration_s": 1.34,
+      "stand_start_s": 0.0,
+      "walk_handoff_s": 1.050096,
+      "per_case_pre_handoff_joint_rmse_deg": [
+        [
+          2.449709630089042,
+          5.558523089035134,
+          2.0957387418554885,
+          3.2685542838627337,
+          7.060292747509949,
+          1.565194840239538,
+          0.7757840015257799,
+          0.8114263160071685,
+          0.5757843811256745,
+          1.4316165711970827,
+          7.693233842595545,
+          1.4577784211001732,
+          1.7406311756848138,
+          1.2081455444522862
+        ],
+        [
+          2.007389747957601,
+          5.980394717183994,
+          2.499752621703343,
+          4.0424276510476576,
+          7.408161216888135,
+          0.5941215940964875,
+          1.5839667108674802,
+          0.92446631613151,
+          0.5211056670276628,
+          1.3469001170517516,
+          8.888016180598175,
+          2.0452432636480977,
+          2.7701466616098678,
+          1.2944611301403122
+        ],
+        [
+          2.1770718251363737,
+          2.484965354130729,
+          2.4958317447395504,
+          5.115837308351191,
+          8.036328679825461,
+          4.838921227588142,
+          2.3666002122562855,
+          0.5789585813547921,
+          0.9346998644698128,
+          1.2624549492802946,
+          2.4478005933916838,
+          3.7946440288476686,
+          5.219324918700283,
+          2.6595326465368556
+        ],
+        [
+          2.137351847825521,
+          5.664582504340052,
+          2.76523411643436,
+          2.8035238283467394,
+          6.625219505765285,
+          0.49735091536868165,
+          1.4455789858349626,
+          0.6284978005075615,
+          0.8384054150622255,
+          1.2837737046090176,
+          8.165320562173788,
+          2.1693345354228506,
+          2.0350981848868748,
+          1.0901300366980937
+        ]
+      ],
+      "per_case_pre_handoff_mean_joint_rmse_deg": [
+        3.5225100357177173,
+        3.9242563032634252,
+        3.7265683447989453,
+        3.564178044495866
+      ],
+      "mass_kg": 0.87,
+      "effective_supply_asserted": true,
+      "board_targets_asserted": true,
+      "fit_performed": false,
+      "closed_loop_failure_model_validated": false,
+      "assumptions": [
+        "Fixed 15 ms model command lag, friction 0.5 and unchanged BAM/backlash/contact/inertia parameters.",
+        "Two initial body attitudes: level, or measured filtered gravity treated as true gravity. Neither is an independently measured torso reference.",
+        "Initial latent backlash and root/joint velocities zero; initial height computed for 1 mm collision-mesh floor clearance.",
+        "Recorded board targets are already policy/EMA outputs; no second actor inference or action EMA.",
+        "Supply is the median cached servo voltage per feedback sample, resampled at 50 Hz; sag disabled to avoid counting measured sag twice.",
+        "Applied-target timeline sampled at 50 Hz; 15 ms lag is an uncertainty assumption, not a newly identified motor delay.",
+        "All samples after first DISARM excluded. Pre-handoff RMSE avoids uninstrumented tipping/catch contacts."
+      ],
+      "conclusion": "Measured input/state data applied to existing physics only. Command-stream replay is not a closed-loop failure reproduction or an identified mechanical fit.",
+      "per_case_peak_simulated_tilt_deg": [
+        99.4454116821289,
+        98.79425811767578,
+        44.557350158691406,
+        93.5761947631836
+      ],
+      "failure_mode_match_validated": false,
+      "body_motion_note": "The full command replay tips during descent although the operator confirmed a normal physical sit. Joint tracking agreement alone does not establish a body-dynamics match.",
+      "event_time_reference": "Replay event markers use MCU input-sample timestamps; native host inference/disarm intervals are in the capture report."
+    }
+  },
+  "training_model_mechanical_parameters_changed": false,
+  "measured_state_supply_and_target_inputs_applied": true,
+  "conclusion": "Actual recorded input data is now applied in an auditable mechanical replay. Remaining body-motion mismatch prevents calling this a calibrated failure model; no mechanical constants are uniquely identified.",
+  "validation": {
+    "native_coverage_and_policy_parity_passed": true,
+    "full_and_stand_gpu_replays_completed": true,
+    "board_targets_and_actual_BAM_voltage_asserted_every_step": true,
+    "supply_config_matches_profile": true,
+    "mass_factory_unchanged": true,
+    "corrupt_source_hash_and_invalid_supply_rejected": true
+  }
+}

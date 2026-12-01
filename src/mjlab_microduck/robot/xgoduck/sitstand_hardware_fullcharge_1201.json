@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "kind": "measured_native_mechanical_replay_profile",
+  "date": "2026-12-01",
+  "capture": "logs/hardware/native_fullcharge_sitstand_1201",
+  "native_trace_sha256": "8972d9861b45322c494861b0d1a2f351c7e83c8ea18329ed6c6eecc51e937fc8",
+  "policy_sha256": {
+    "xgoduck_walk.onnx": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f",
+    "xgoduck_sitstand.onnx": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d"
+  },
+  "total_mass_kg": 0.87,
+  "head_neck_mass_kg": 0.275,
+  "measured_stand_voltage_min_median_max_v": [
+    7.7,
+    7.8,
+    7.9
+  ],
+  "measured_seated_motor_angles_deg": [
+    3.2527472972869873,
+    3.8681318759918213,
+    -22.41758155822754,
+    71.82417297363281,
+    -1.2307692766189575,
+    -1.9340659379959106,
+    -5.626373767852783,
+    21.9780216217041,
+    -71.12088012695312,
+    0.08791209012269974,
+    23.648351669311523,
+    15.648351669311523,
+    2.461538553237915,
+    -0.08791209012269974,
+    -0.08791209012269974
+  ],
+  "measured_seated_motor_velocities_deg_s": [
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0,
+    -0.0
+  ],
+  "measured_filtered_gravity_at_stand": [
+    -0.19891627615951785,
+    -0.01001590908999041,
+    -0.9799653037959719
+  ],
+  "recorded_previous_raw_action_at_stand": [
+    0.0799224004149437,
+    0.1410936713218689,
+    -0.07730039954185486,
+    1.3196101188659668,
+    -0.3971019685268402,
+    0.024038098752498627,
+    -0.06938200443983078,
+    0.04463363066315651,
+    0.0006501004099845886,
+    -0.0743725448846817,
+    -0.12680216133594513,
+    0.07536795735359192,
+    -1.3072335720062256,
+    0.35079899430274963
+  ],
+  "applied_data": [
+    "Recorded initial joint angles",
+    "Board-reported targets versus MCU sample time",
+    "Measured cached servo supply readings versus MCU sample time"
+  ],
+  "unchanged_not_identified": [
+    "Mass/CoM/inertia",
+    "BAM motor parameters and firmware KD mapping",
+    "Friction/backlash/contact geometry",
+    "IMU-to-torso calibration"
+  ],
+  "nominal_command_delay_ms_assumption": 15,
+  "foot_friction_assumption": 0.5,
+  "training_dynamics_fit_validated": false,
+  "closed_loop_failure_reproduced": false,
+  "limitations": [
+    "Filtered gravity is not an independently measured torso attitude; IMU alignment/bias remains unresolved.",
+    "Voltage packets are cached, quantized per-servo readings, not 100 Hz independent voltage measurements.",
+    "No measured motor torque/current, contact forces, physical video or independent body position.",
+    "One supported-by-operator-readiness but untouched-until-tipping/catch trial; no post-DISARM dynamics are fitted.",
+    "No unique head/trunk CoM, inertia, friction or motor-strength estimate follows from this single trajectory.",
+    "Native logger has zero drops, but control-loop timing still has misses; recording can affect timing."
+  ]
+}
