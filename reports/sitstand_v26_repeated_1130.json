@@ -1,0 +1,396 @@
+{
+  "candidate": {
+    "id": "V26",
+    "head_com_offset_trunk_mm": [
+      0,
+      0,
+      0
+    ],
+    "nominal": false,
+    "kind": "hardware_sensor_filter_candidate",
+    "gyro_alpha_at_100hz": 0.5,
+    "joint_velocity_alpha_at_100hz": 0.4,
+    "source": "reports/sitstand_hardware_check_1126.json",
+    "failure_reproduced": false,
+    "training_ready": false,
+    "limitations": [
+      "No identified actuator, contact, or inertia correction from the failed ascent.",
+      "EMA evaluated at simulation policy times with source-time exponent scaling; not native 100 Hz sampling.",
+      "Gravity remains ideal: runtime accelerometer correction and complementary gravity estimator are not modeled."
+    ]
+  },
+  "voltage_v": 6.6,
+  "seed_on_reset": 42,
+  "fresh_trials": 5,
+  "continuous_trials": 15,
+  "note": "No physics, voltage, policy, or sensor parameter changes between trials. Same-state resets are not independent hardware reliability trials. Continuous cycles preserve physical state and sensor history; Sit resets actor/target history as in the viewport.",
+  "criteria": {
+    "valid_seated_start": "Both |knees| > 60 deg, tilt < 15 deg",
+    "completed_at_1s": "Both |knees| < 15 deg, tilt < 15 deg",
+    "ascent_failure": "Valid seated start and incomplete at 1 s or tilt > 45 deg during Stand",
+    "post_handoff_tip": "Tilt > 45 deg in the two-second walking handoff window"
+  },
+  "valid_seated_trials": 20,
+  "ascent_failures": 0,
+  "post_handoff_tips": 0,
+  "selected_recording_trial": 8,
+  "recording_reason": "highest tilt; no failure found",
+  "policy_sha256": {
+    "sitstand": "0edc351836a1c7e78728bac37d69f1108d0ee14277f5f85da6fe7ade988f949d",
+    "walk": "1fc079512fe3fe23e274e7a9d8c9ad007e88439f0385ecf20c9596e57886249f"
+  },
+  "trials": [
+    {
+      "trial": 1,
+      "regime": "fresh_reset",
+      "reset_before_trial": true,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.4123315811157227,
+        3.688838481903076
+      ],
+      "tilt_at_1s_deg": 2.984980821609497,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 4.053618907928467,
+      "peak_handoff_tilt_deg": 2.9788753986358643,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 500
+    },
+    {
+      "trial": 2,
+      "regime": "fresh_reset",
+      "reset_before_trial": true,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.2420856952667236,
+        3.346048355102539
+      ],
+      "tilt_at_1s_deg": 3.070711851119995,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.540011882781982,
+      "peak_handoff_tilt_deg": 3.083308696746826,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 500
+    },
+    {
+      "trial": 3,
+      "regime": "fresh_reset",
+      "reset_before_trial": true,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.6944572925567627,
+        3.2057507038116455
+      ],
+      "tilt_at_1s_deg": 2.921210765838623,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.818945407867432,
+      "peak_handoff_tilt_deg": 2.914703130722046,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 500
+    },
+    {
+      "trial": 4,
+      "regime": "fresh_reset",
+      "reset_before_trial": true,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.252105236053467,
+        3.268162488937378
+      ],
+      "tilt_at_1s_deg": 3.1495187282562256,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.111323833465576,
+      "peak_handoff_tilt_deg": 3.1447913646698,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 500
+    },
+    {
+      "trial": 5,
+      "regime": "fresh_reset",
+      "reset_before_trial": true,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.1271846294403076,
+        3.224804639816284
+      ],
+      "tilt_at_1s_deg": 3.2216670513153076,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 4.336437225341797,
+      "peak_handoff_tilt_deg": 3.2217278480529785,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 500
+    },
+    {
+      "trial": 6,
+      "regime": "continuous_cycle",
+      "reset_before_trial": true,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.5899651050567627,
+        3.1149284839630127
+      ],
+      "tilt_at_1s_deg": 2.8817427158355713,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.697978496551514,
+      "peak_handoff_tilt_deg": 2.890288829803467,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 500
+    },
+    {
+      "trial": 7,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.7357654571533203,
+        2.736971378326416
+      ],
+      "tilt_at_1s_deg": 2.8970537185668945,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 6.084214687347412,
+      "peak_handoff_tilt_deg": 2.90043044090271,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 8,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.974137306213379,
+        3.397756814956665
+      ],
+      "tilt_at_1s_deg": 2.5826287269592285,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 6.873237133026123,
+      "peak_handoff_tilt_deg": 2.611419916152954,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 9,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -2.9162867069244385,
+        3.2468535900115967
+      ],
+      "tilt_at_1s_deg": 3.52386736869812,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.6431965827941895,
+      "peak_handoff_tilt_deg": 3.508498430252075,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 10,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.374674081802368,
+        2.8232038021087646
+      ],
+      "tilt_at_1s_deg": 3.3888802528381348,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.932601451873779,
+      "peak_handoff_tilt_deg": 3.3846025466918945,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 11,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.315753698348999,
+        3.2222373485565186
+      ],
+      "tilt_at_1s_deg": 2.906700372695923,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.747297286987305,
+      "peak_handoff_tilt_deg": 2.9113433361053467,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 12,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -4.192363262176514,
+        3.189046621322632
+      ],
+      "tilt_at_1s_deg": 2.2585411071777344,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 6.269759654998779,
+      "peak_handoff_tilt_deg": 2.244196891784668,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 13,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.3566737174987793,
+        2.9462080001831055
+      ],
+      "tilt_at_1s_deg": 2.5539727210998535,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 6.189443588256836,
+      "peak_handoff_tilt_deg": 2.617783308029175,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 14,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.063279390335083,
+        2.9828784465789795
+      ],
+      "tilt_at_1s_deg": 3.3737099170684814,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.741394519805908,
+      "peak_handoff_tilt_deg": 3.354621648788452,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 15,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.518024206161499,
+        3.7683422565460205
+      ],
+      "tilt_at_1s_deg": 3.1331911087036133,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 4.296645164489746,
+      "peak_handoff_tilt_deg": 3.122300148010254,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 16,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.6618080139160156,
+        3.3721840381622314
+      ],
+      "tilt_at_1s_deg": 3.394306182861328,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.496044635772705,
+      "peak_handoff_tilt_deg": 3.365691900253296,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 17,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.519843578338623,
+        3.3824408054351807
+      ],
+      "tilt_at_1s_deg": 2.9776923656463623,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.208571434020996,
+      "peak_handoff_tilt_deg": 2.972691774368286,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 18,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.312849760055542,
+        3.2245752811431885
+      ],
+      "tilt_at_1s_deg": 3.238637685775757,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.052219867706299,
+      "peak_handoff_tilt_deg": 3.2271924018859863,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 19,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -3.117199659347534,
+        3.2632153034210205
+      ],
+      "tilt_at_1s_deg": 2.709855318069458,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 5.98415470123291,
+      "peak_handoff_tilt_deg": 2.8551275730133057,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    },
+    {
+      "trial": 20,
+      "regime": "continuous_cycle",
+      "reset_before_trial": false,
+      "valid_seated_start": true,
+      "knees_at_1s_deg": [
+        -4.0437188148498535,
+        2.8318355083465576
+      ],
+      "tilt_at_1s_deg": 2.5479111671447754,
+      "completed_at_1s": true,
+      "peak_stand_tilt_deg": 6.8154072761535645,
+      "peak_handoff_tilt_deg": 2.5489864349365234,
+      "ascent_failure": false,
+      "post_handoff_tip": false,
+      "samples": 400
+    }
+  ],
+  "date": "2026-11-30",
+  "command": "PYTHONPATH=scripts .venv/bin/python scripts/repeat_sitstand_v26.py --fresh-trials 5 --continuous-trials 15",
+  "maximum_stand_tilt_deg": 6.873237133026123,
+  "maximum_handoff_tilt_deg": 3.508498430252075,
+  "total_trace_samples": 8600,
+  "video_sha256": "406de91a23699e60c42d7f085d9cf643eef2c54e3d4c3ac84d2cab1c2f9957f7",
+  "recording": {
+    "trial": 8,
+    "duration_s": 8.0,
+    "frames": 200,
+    "fps": 25
+  }
+}

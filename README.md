@@ -182,6 +182,21 @@ The recording renders the actual GPU states using forward kinematics; it does
 not run a separate CPU simulation. The 2026-11-30 recorded trial also stood
 successfully; see `reports/sitstand_v26_recording_1130.json`.
 
+Run repeated V26 trials without changing physics or voltage:
+
+```bash
+uv run python scripts/repeat_sitstand_v26.py --fresh-trials 5 --continuous-trials 15
+```
+
+This saves all 50 Hz traces and a per-trial summary. It renders a video from
+the actual saved states of the first failed ascent or post-handoff tip; if no
+failure occurs, it records the trial with the highest tilt and labels that
+selection in the summary. Fresh resets use the same seed; continuous cycles
+preserve physical state between commands. These are simulation repeatability
+checks, not estimates of hardware failure probability. The 2026-11-30 run
+completed all 20 ascents without a failure; maximum Stand tilt was 6.87°.
+See `reports/sitstand_v26_repeated_1130.json`.
+
 The running comparison service is `xgoduck-variants-viewport`.
 
 ## Train

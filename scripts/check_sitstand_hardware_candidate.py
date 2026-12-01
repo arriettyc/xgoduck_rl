@@ -19,6 +19,22 @@ from sitstand_hardware_candidate import HardwareSensorCandidate, V26_CONFIG
 from view_sitstand_live import ManualPolicy, align_reset
 
 
+def comparison_config():
+    args = SimpleNamespace(seed=42, num_envs=2, segment_s=6., voltage_v=6.6)
+    cfg = use_runtime_home(configure(args, "calibrated"))
+    cfg.scene.env_spacing = .65
+    cfg.episode_length_s = 1e9
+    cfg.events["reset_robot_joints"].params.update(position_range=(0., 0.))
+    robot = cfg.scene.entities["robot"]
+    height = robot.init_state.pos[2]
+    cfg.events["set_ground_state"].params.update(sitting_prob=0., standing_prob=1.,
+        sitting_joint_noise_std=0., sitting_tilt_max=0., standing_z_min=height, standing_z_max=height)
+    cfg.events["align"] = EventTermCfg(func=align_reset, mode="reset")
+    robot.articulation.actuators = tuple(replace(a, vin_range=(6.6, 6.6),
+        vin_drop_gain_range=(0., 0.), vin_min=6.6) for a in robot.articulation.actuators)
+    return cfg
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record-dir", type=Path, help="Save V26 MP4, 50 Hz state trace, and summary here")
@@ -36,18 +52,7 @@ def main():
     filt.apply(obs)
     np.testing.assert_allclose(filt.gyro, obs[1, :3])
 
-    args = SimpleNamespace(seed=42, num_envs=2, segment_s=6., voltage_v=6.6)
-    cfg = use_runtime_home(configure(args, "calibrated"))
-    cfg.scene.env_spacing = .65
-    cfg.episode_length_s = 1e9
-    cfg.events["reset_robot_joints"].params.update(position_range=(0., 0.))
-    robot = cfg.scene.entities["robot"]
-    height = robot.init_state.pos[2]
-    cfg.events["set_ground_state"].params.update(sitting_prob=0., standing_prob=1.,
-        sitting_joint_noise_std=0., sitting_tilt_max=0., standing_z_min=height, standing_z_max=height)
-    cfg.events["align"] = EventTermCfg(func=align_reset, mode="reset")
-    robot.articulation.actuators = tuple(replace(a, vin_range=(6.6, 6.6),
-        vin_drop_gain_range=(0., 0.), vin_min=6.6) for a in robot.articulation.actuators)
+    cfg = comparison_config()
     env = ManagerBasedRlEnv(cfg, device="cuda:0")
     recording = None
     try:
