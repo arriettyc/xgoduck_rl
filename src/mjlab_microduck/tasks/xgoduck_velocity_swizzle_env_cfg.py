@@ -28,6 +28,7 @@ from .microduck_velocity_swizzle_env_cfg import (
     make_microduck_velocity_swizzle_env_cfg,
 )
 from .xgoduck_physics import configure_xgoduck_physics
+from .xgoduck_rl_cfg import with_private_checkpoint_upload
 
 
 WHEEL_BEARING_FRICTION_RANGE = (0.0008, 0.0012)  # N m per wheel.
@@ -266,11 +267,9 @@ def make_xgoduck_velocity_swizzle_env_cfg(
     return configure_xgoduck_physics(cfg)
 
 
-XgoduckSwizzleRlCfg = replace(
+XgoduckSwizzleRlCfg = with_private_checkpoint_upload(replace(
     MicroduckSwizzleRlCfg,
     experiment_name="xgoduck_velocity_swizzle",
     num_steps_per_env=24,
     run_name="xgoduck_swizzle",
-    logger="tensorboard",
-    upload_model=False,
-)
+))
