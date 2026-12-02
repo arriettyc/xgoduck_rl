@@ -37,7 +37,7 @@ def _flag_value(args: list[str], name: str) -> str | None:
 
 
 def find_latest_checkpoint(log_root: Path) -> Path:
-    """Newest ``model_<iter>.pt`` under ``log_root/<run>/``.
+    """Newest ``model_<iter>.pt`` or ``model_<source>_<updates>.pt`` in a run.
 
     Run directories are timestamp-prefixed, so lexicographic max is latest.
     Within a run, the highest iteration number wins.
@@ -55,7 +55,7 @@ def find_latest_checkpoint(log_root: Path) -> Path:
 
     def _key(p: Path) -> tuple[str, int]:
         try:
-            iteration = int(p.stem.split("_", 1)[1])
+            iteration = int(p.stem.rsplit("_", 1)[1])
         except (IndexError, ValueError):
             iteration = -1
         return (p.parent.name, iteration)
