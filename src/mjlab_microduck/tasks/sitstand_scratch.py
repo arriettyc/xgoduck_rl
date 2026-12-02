@@ -55,6 +55,8 @@ class ScratchPostureCommandCfg(RecoveryStartCommandCfg):
 
 def sample_battery(env, env_ids, voltage_range=(6.5, 8.0)):
     """One shared supply per robot, re-sampled per episode; BAM applies sag."""
+    if env_ids is None or len(env_ids) == 0:
+        return
     voltage = torch.empty((len(env_ids), 1), device=env.device).uniform_(*voltage_range)
     for actuator in env.scene["robot"].actuators:
         actuator.vin_tensor[env_ids] = voltage
@@ -89,7 +91,12 @@ def _support_vertices(env):
     return torch.tensor(vertices[ConvexHull(vertices).vertices], device=env.device, dtype=torch.float32)
 
 
-def scratch_ground_start(env, env_ids, episode_probabilities=(.1, .2, .2, .3, .2), **params):
+def scratch_ground_start(env, env_ids, episode_probabilities=(.1, .2, .2, .3, .2),
+                         rolled_angle_range=(math.pi/12, math.pi/2), **params):
+    if env_ids is None or len(env_ids) == 0:
+        return
+    if len(rolled_angle_range) != 2 or not 0 < rolled_angle_range[0] <= rolled_angle_range[1] <= math.pi/2:
+        raise ValueError("Rolled angle range must be positive and no more than 90 degrees")
     ids = env_ids.long()
     weights = torch.tensor(episode_probabilities, device=env.device, dtype=torch.float32)
     if weights.shape != (5,) or (weights < 0).any() or not torch.isfinite(weights).all() or weights.sum() <= 0:
@@ -104,10 +111,18 @@ def scratch_ground_start(env, env_ids, episode_probabilities=(.1, .2, .2, .3, .2
             continue
         options = dict(params, standing_prob=float(family == 0), sitting_prob=float(family == 1),
                        face_down_prob=float(family == 2), face_up_prob=float(family >= 3),
-                       face_up_roll_max=math.pi/2 if family == 4 else 0.)
+                       face_up_roll_max=0.)
         if family == 0:
             options["sitting_tilt_max"] = 0.  # Standing cycle starts at HOME, with random yaw.
         seated_or_fallen_start(env, selected, **options)
+        if family == 4:
+            # Exclude near-flat poses: independently sample 15–90° to either side.
+            theta = torch.empty(len(selected), device=env.device).uniform_(*rolled_angle_range)
+            theta *= torch.randint(0, 2, (len(selected),), device=env.device)*2 - 1
+            c, s = torch.cos(theta/2), torch.sin(theta/2)
+            w, x, y, z = env.sim.data.qpos[selected, 3:7].unbind(dim=1)
+            env.sim.data.qpos[selected, 3:7] = torch.stack(
+                [w*c-z*s, x*c+y*s, y*c-x*s, w*s+z*c], dim=1)
     home_ids = ids[families != 1]
     if len(home_ids):
         if not hasattr(env, "_scratch_support_vertices"):
@@ -180,8 +195,12 @@ def head_home_tracking(env, std=.5, fine_std=.12, fine_weight=.5, recovery_scale
 def head_action_acceleration(env):
     manager = env.action_manager
     delta = (manager.action - 2*manager.prev_action + manager.prev_prev_action)[:, 5:9]
-    env.extras["log"]["Metrics/head_action_acceleration_rms"] = delta.square().mean().sqrt()
-    return delta.square().sum(dim=1)
+    # A second difference needs three actual actions, not reset-padding zeros.
+    valid = manager.get_term("joint_pos").history_steps >= 3
+    energy = delta.square() * valid[:, None]
+    env.extras["log"]["Metrics/head_action_acceleration_rms"] = (
+        energy.sum() / (4 * valid.sum().clamp_min(1))).sqrt()
+    return energy.sum(dim=1)
 
 
 def configure_scratch_env(cfg):
@@ -203,6 +222,7 @@ def configure_scratch_env(cfg):
     start.params = {key: value for key, value in start.params.items()
                     if key not in ("face_down_prob", "face_up_prob", "sitting_prob", "standing_prob")}
     start.params["episode_probabilities"] = (.1, .2, .2, .3, .2)
+    start.params["rolled_angle_range"] = (math.pi/12, math.pi/2)
     cfg.events["battery_supply"] = EventTermCfg(func=sample_battery, mode="reset", params={"voltage_range": (6.5, 8.0)})
     robot = cfg.scene.entities["robot"]
     robot.articulation.actuators = tuple(replace(a, vin_range=(6.5, 8.0)) for a in robot.articulation.actuators)

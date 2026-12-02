@@ -16,7 +16,10 @@ from mjlab.rl import RslRlVecEnvWrapper
 from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
 from mjlab.utils.wrappers.video_recorder import VideoRecorder
 
-from mjlab_microduck.tasks.sitstand_scratch import head_home_tracking, head_action_acceleration, START_FAMILIES
+from mjlab_microduck.tasks.sitstand_scratch import (
+    head_home_tracking, head_action_acceleration, START_FAMILIES,
+    scratch_ground_start, sample_battery,
+)
 from mjlab_microduck.tasks import mdp
 
 
@@ -53,6 +56,12 @@ def main():
         assert all(p.requires_grad for p in list(alg.actor.parameters()) + list(alg.critic.parameters()))
         robot = env.scene["robot"]
         actuator = robot.actuators[0]
+        poses_before = env.sim.data.qpos.clone()
+        voltage_before = actuator.vin_tensor.clone()
+        for empty in (None, torch.empty(0, dtype=torch.long, device=env.device)):
+            scratch_ground_start(env, empty)
+            sample_battery(env, empty)
+        assert torch.equal(poses_before, env.sim.data.qpos) and torch.equal(voltage_before, actuator.vin_tensor)
         supply = actuator.vin_tensor.clone()
         assert supply.shape == (args.num_envs, 1) and supply.min() >= 6.5 and supply.max() <= 8
         assert (supply < 7).any() and (supply > 7.5).any()
@@ -62,6 +71,14 @@ def main():
         assert torch.equal(supply[1::2], actuator.vin_tensor[1::2])
         families = env._scratch_start_family.clone()
         assert all((families == i).any() for i in range(5))
+        q = env.sim.data.qpos[:, 3:7]
+        body_x_z = 2*(q[:, 1]*q[:, 3] - q[:, 0]*q[:, 2])
+        body_y_z = 2*(q[:, 2]*q[:, 3] + q[:, 0]*q[:, 1])
+        roll = torch.atan2(-body_y_z, body_x_z)
+        assert roll[families == 3].abs().max() < 1e-5
+        rolled = roll[families == 4]
+        assert rolled.abs().min() >= math.pi/12 - 1e-5 and rolled.abs().max() <= math.pi/2 + 1e-5
+        assert (rolled < 0).any() and (rolled > 0).any()
         if args.num_envs >= 4096:
             observed = torch.bincount(families, minlength=5).float() / args.num_envs
             assert torch.all((observed - torch.tensor(probabilities, device=env.device)).abs() < .03)
@@ -94,6 +111,7 @@ def main():
             assert torch.equal(command.command[:, 0].bool(), cycle)
             assert not env.action_manager.action[cycle].any()
             assert not env.action_manager.get_term('joint_pos').filtered[cycle].any()
+            assert not env.action_manager.get_term('joint_pos').history_steps[cycle].any()
             assert not sit_obs['actor'][cycle, 34:48].any()
             assert sit_obs['actor'][cycle, 48].all()
             assert not sit_obs['actor'][~cycle, 48].any()
@@ -108,6 +126,8 @@ def main():
             alpha = env.action_manager.get_term('joint_pos').alpha
             assert torch.allclose(env.action_manager.get_term('joint_pos').filtered, carry*alpha + (1-alpha))
             assert env.action_manager.action.all()
+            assert (env.action_manager.get_term('joint_pos').history_steps[cycle] == 2).all()
+            assert not head_action_acceleration(env)[cycle].any()
             assert not stand_obs['actor'][:, 48].any() and stand_obs['actor'][:, 34:48].all()
         wrapped.reset()
         head = env.command_manager.get_term("head_pose")
@@ -129,10 +149,20 @@ def main():
         env.sim.forward()
         assert math.isclose(head_home_tracking(env)[0].item(), .5, abs_tol=1e-4)
         # Manager history resets make the smoothing cost immediately zero.
+        action = env.action_manager.get_term('joint_pos')
+        for value in (.4, .6):
+            env.action_manager.process_action(torch.full((args.num_envs, 14), value, device=env.device))
+            assert not head_action_acceleration(env).any()
         env.action_manager.process_action(torch.ones((args.num_envs, 14), device=env.device))
-        assert head_action_acceleration(env).sum() > 0
+        assert torch.allclose(head_action_acceleration(env), torch.full((args.num_envs,), .16, device=env.device))
         env.action_manager.reset(partial)
         assert not head_action_acceleration(env)[partial].any()
+        assert (action.history_steps[1::2] == 3).all()
+        for value in (.9, .7):
+            env.action_manager.process_action(torch.full((args.num_envs, 14), value, device=env.device))
+            assert not head_action_acceleration(env)[partial].any()
+        env.action_manager.process_action(torch.ones((args.num_envs, 14), device=env.device))
+        assert torch.allclose(head_action_acceleration(env)[partial], torch.ones(len(partial), device=env.device))
         wrapped.reset()
         actor_before = {k: p.clone() for k, p in alg.actor.named_parameters()}
         critic_before = {k: p.clone() for k, p in alg.critic.named_parameters()}
@@ -186,6 +216,8 @@ def main():
                   "partial_battery_resample": True, "battery_min": float(supply.min()), "battery_max": float(supply.max()),
                   "family_counts": {name: int((families == i).sum()) for i, name in enumerate(START_FAMILIES)},
                   "cycle_schedule_seconds": [3, 4, 5], "stand_only_other_families": True,
+                  "reset_history_penalty_masked": True, "empty_reset_noop": True,
+                  "rolled_abs_range_deg": [float(rolled.abs().min()*180/math.pi), float(rolled.abs().max()*180/math.pi)],
                   "collision_clearance_min_m": min(clearances), "collision_clearance_max_m": max(clearances),
                   "upright_home_reward_before_weight": home, "video_files": [str(p) for p in (args.out / 'videos').glob('*.mp4')]}
         result.update(onnx_actor_max_error=max_error, late_head_penalty=-.05,

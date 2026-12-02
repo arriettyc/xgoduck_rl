@@ -13,7 +13,7 @@ from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
 from mjlab.tasks.velocity.mdp import foot_contact
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, help="Omit to evaluate the unchanged recovered 1250 actor")
     parser.add_argument("--task", default="Mjlab-SitStand-Flat-XgoDuck-FineTune",
@@ -23,13 +23,14 @@ def main():
     parser.add_argument("--num-envs", type=int, default=1024)
     parser.add_argument("--seed", type=int, default=1201)
     parser.add_argument("--ordinary-cycle", action="store_true", help="Stand→Sit→Stand; Scratch starts standing, FineTune retains its seated baseline")
-    parser.add_argument("--out", type=Path, help="Required when evaluating a trained checkpoint")
-    args = parser.parse_args()
+    parser.add_argument("--out", type=Path, help="Required for checkpoints or nondefault evaluation settings")
+    args = parser.parse_args(argv)
     scratch = args.task.endswith("-Scratch")
     if scratch and args.start_family == "cycle":
         args.ordinary_cycle = True
-    if scratch and args.ordinary_cycle and args.start_family not in ("mixed", "cycle"):
-        parser.error("--ordinary-cycle requires --start-family mixed or cycle")
+    cycle_families = ("mixed", "cycle") if scratch else ("mixed", "seated")
+    if args.ordinary_cycle and args.start_family not in cycle_families:
+        parser.error("--ordinary-cycle conflicts with the selected --start-family")
     if scratch and args.checkpoint is None:
         parser.error("Scratch evaluation requires --checkpoint")
     if args.voltage is not None and not 6.0 <= args.voltage <= 8.4:
@@ -37,10 +38,17 @@ def main():
     if args.start_family in ("cycle", "rolled") and not scratch:
         parser.error("Cycle and rolled-back starts require the Scratch task")
     if args.out is None:
-        if args.checkpoint:
-            parser.error("--checkpoint requires --out to preserve the unchanged-actor baseline")
+        if (args.checkpoint or args.voltage is not None or args.start_family != "mixed"
+                or args.seed != 1201 or args.num_envs != 1024):
+            parser.error("Custom evaluations require --out to preserve the reviewed baseline")
         name = "finetune_ordinary_baseline_1201.json" if args.ordinary_cycle else "finetune_baseline_1201.json"
         args.out = Path("logs/evaluation") / name
+    return args
+
+
+def main():
+    args = parse_args()
+    scratch = args.task.endswith("-Scratch")
     torch.set_num_threads(4)
     task = args.task
     cfg, agent = load_env_cfg(task), load_rl_cfg(task)
@@ -130,7 +138,9 @@ def main():
         result = {
             "checkpoint": str(args.checkpoint) if args.checkpoint else "unchanged_recovered_1250_actor",
             "seed": args.seed, "num_envs": args.num_envs, "seconds": steps * env.step_dt,
-            "task": task, "base_supply_v": args.voltage, "start_family": args.start_family,
+            "task": task, "base_supply_v": args.voltage,
+            "requested_start_family": args.start_family,
+            "start_family": ("cycle" if scratch else "seated") if args.ordinary_cycle else args.start_family,
             "command_mode": "stand_sit_stand" if args.ordinary_cycle else "stand_only",
             "success_definition": "At least 1 s continuous: both feet contact, tilt <15 deg, height within 15 mm below Stand, linear speed <0.1 m/s, angular speed <0.5 rad/s; any termination fails the sample.",
             "scope": "Stand-only starting-pose evaluation under the selected task randomization; not ordinary sit-descent or hardware validation.",

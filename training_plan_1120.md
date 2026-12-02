@@ -961,7 +961,8 @@ Only the standing cycle clears EMA/history when entering Sit; returning to Stand
 preserves it. Probabilities describe independent draws per episode, not exact
 quotas in a finite reset batch. The FineTune control's original sampling remains.
 
-Rolled starts range toward either side by up to 90°. HOME-joint starting poses use exact support heights
+Rolled starts sample 15°–90° toward either side, excluding near-flat poses so the
+rolled family is distinct from exact flat-back starts. HOME-joint starting poses use exact support heights
 from a cached convex hull of the live floor-collision meshes. Independent MuJoCo
 distance queries verify approximately 1 mm initial clearance, including standing
 starts, which use HOME joints without initial torso tilt noise. These starts
@@ -974,7 +975,11 @@ resamples one shared base supply per robot each episode, uniformly over 6.5–8.
 Load-dependent sag and its 6.0 V floor remain active. Head centering smoothly
 strengthens from the coarse 0.75 reward to a maximum 1.5 near the upright goal
 height; it stays weaker during recovery. Extra head acceleration cost is zero
-initially, -0.01 after 100 iterations and -0.05 after 500. New metrics include
+initially, -0.01 after 100 iterations and -0.05 after 500. The second-difference
+penalty is masked until three actual actions are recorded after an episode or
+Sit reset; padded zero history must not penalize the first two actions. Stand
+preserves the history-ready counter along with the raw actions and EMA.
+New metrics include
 head HOME error, output-joint velocity through backlash, raw-action acceleration,
 base-voltage coverage, per-start-family current-episode stable-stand latches, and
 a full-cycle completion metric requiring stable initial Stand, Sit and final
@@ -1002,6 +1007,11 @@ Repeat for `seated`, `belly`, `back`, `rolled` and 6.5/7.0/7.5/8.0 V. Use
 regression; supply a distinct output path. The evaluator controls commands
 explicitly and labels its command mode; mixed Stand-only evaluation is distinct
 from full-cycle evaluation.
+Custom voltage, starting-family, seed or environment-count settings require an
+explicit `--out`, as do trained checkpoints, to protect the reviewed baselines.
+Conflicting ordinary-cycle/start-family combinations are rejected for both
+tasks. Reports record requested and effective families separately: FineTune's
+ordinary cycle starts seated; Scratch's starts standing.
 Evaluation also reports HOME-angle RMSE and actual head-joint velocity while
 the robot meets the stable goal criteria. Compare available checkpoints around
 250-iteration intervals, or stop the first run at 250 to produce that exact final
@@ -1024,6 +1034,13 @@ batch contained 365 cycle / 808 seated / 853 belly / 1,242 flat-back / 828 rolle
 starts, consistent with the requested probabilities. Initial HOME-state floor
 clearance, optimizer resume and ONNX parity passed again. Evidence:
 `logs/evaluation/sitstand_episode_mix_1202/checked4096/`.
+
+PR #18 review regression checks cover seven rejected custom CLI combinations
+without changing either existing baseline's checksum, matching default output
+names, empty/None reset selections, disjoint flat/rolled angles, and exact head
+acceleration values after full and partial history resets. First/second actions
+are masked; the third sample uses its true second difference. Evidence is local
+under `logs/evaluation/pr18_review_1202/`.
 
 ## 5. Recovery rewards and preservation of ordinary SitStand
 
