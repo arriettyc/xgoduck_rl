@@ -1,0 +1,165 @@
+"""Real GPU scratch-training checks; local checkpoints/video, no remote uploads."""
+
+import argparse
+from dataclasses import asdict
+import json
+import math
+from pathlib import Path
+
+import mujoco
+import numpy as np
+import onnxruntime as ort
+import torch
+from tensordict import TensorDict
+from mjlab.envs import ManagerBasedRlEnv
+from mjlab.rl import RslRlVecEnvWrapper
+from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
+from mjlab.utils.wrappers.video_recorder import VideoRecorder
+
+from mjlab_microduck.tasks.sitstand_scratch import head_home_tracking, head_action_acceleration
+from mjlab_microduck.tasks import mdp
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--num-envs", type=int, default=128)
+    parser.add_argument("--out", type=Path, default=Path("logs/evaluation/sitstand_scratch_validation_1202"))
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    torch.set_num_threads(4)
+    task = "Mjlab-SitStand-Flat-XgoDuck-Scratch"
+    cfg, agent = load_env_cfg(task), load_rl_cfg(task)
+    assert not hasattr(agent, "warm_start_checkpoint")
+    assert load_env_cfg(task, play=True).scene.num_envs == 1
+    control = load_env_cfg("Mjlab-SitStand-Flat-XgoDuck-FineTune")
+    assert "head_pose_range" in control.curriculum
+    assert control.scene.entities["robot"].articulation.actuators[0].vin_range == (7.4, 8.0)
+    assert "fell_over" not in cfg.terminations and "fell_over" not in control.terminations
+    cfg.scene.num_envs = args.num_envs
+    cfg.viewer.width, cfg.viewer.height, cfg.viewer.max_extra_envs = 640, 480, 0
+    agent.logger, agent.hf_model_repo, agent.upload_model = "tensorboard", None, False
+    env = ManagerBasedRlEnv(cfg, device="cuda:0", render_mode="rgb_array")
+    video = VideoRecorder(env, args.out / "videos", step_trigger=lambda step: step == 0,
+                          video_length=48, disable_logger=True)
+    wrapped = RslRlVecEnvWrapper(video)
+    try:
+        runner_cls = load_runner_cls(task)
+        runner = runner_cls(wrapped, asdict(agent), str(args.out / "initial"), device="cuda:0")
+        alg = runner.alg
+        assert alg.actor.obs_normalizer.until is None and alg.critic.obs_normalizer.until is None
+        assert not alg.optimizer.state and len(alg.optimizer.param_groups) == 2
+        assert all(p.requires_grad for p in list(alg.actor.parameters()) + list(alg.critic.parameters()))
+        robot = env.scene["robot"]
+        actuator = robot.actuators[0]
+        supply = actuator.vin_tensor.clone()
+        assert supply.shape == (args.num_envs, 1) and supply.min() >= 6.5 and supply.max() <= 8
+        assert (supply < 7).any() and (supply > 7.5).any()
+        partial = torch.arange(0, args.num_envs, 2, device=env.device)
+        env.reset(env_ids=partial)
+        assert not torch.equal(supply[partial], actuator.vin_tensor[partial])
+        assert torch.equal(supply[1::2], actuator.vin_tensor[1::2])
+        families = env._scratch_start_family.clone()
+        assert all((families == i).any() for i in range(4))
+        # Check every lying initial state against the configured MuJoCo shapes.
+        model = env.sim.mj_model
+        floors = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_PLANE]
+        clearances = []
+        for idx in (families > 0).nonzero().flatten().tolist():
+            data = mujoco.MjData(model)
+            data.qpos[:] = env.sim.data.qpos[idx].cpu().numpy()
+            mujoco.mj_forward(model, data)
+            distances = [mujoco.mj_geomDistance(model, data, f, g, 1., None)
+                         for f in floors for g in range(model.ngeom)
+                         if model.geom_bodyid[g] != 0 and (
+                             model.geom_contype[g] & model.geom_conaffinity[f]
+                             or model.geom_contype[f] & model.geom_conaffinity[g])]
+            clearances.append(min(distances))
+        assert min(clearances) >= -1e-5 and max(clearances) <= .005
+        head = env.command_manager.get_term("head_pose")
+        head._resample_command(torch.arange(args.num_envs, device=env.device))
+        assert not head.command.any() and "head_pose_range" not in cfg.curriculum
+        # Centering is strongest at the upright endpoint, weaker while fallen.
+        env.sim.data.qpos[0, :7] = torch.tensor([0., 0., cfg.commands['twist'].stand_z, 1., 0., 0., 0.], device=env.device)
+        env.sim.data.qpos[0, 7:] = robot.data.default_joint_pos[0]
+        env.sim.data.qvel[0] = 0
+        env.command_manager.get_term("twist").vel_command_b[0] = 0
+        env.sim.forward()
+        home = head_home_tracking(env)[0].item()
+        assert math.isclose(home, 1., abs_tol=1e-4)
+        env.sim.data.qpos[0, 7 + env._head_pose_neck_ids] += .2
+        env.sim.forward()
+        assert head_home_tracking(env)[0].item() < home
+        env.sim.data.qpos[0, 7:] = robot.data.default_joint_pos[0]
+        env.sim.data.qpos[0, 3:7] = torch.tensor([2**-.5, 0., -2**-.5, 0.], device=env.device)
+        env.sim.forward()
+        assert math.isclose(head_home_tracking(env)[0].item(), .5, abs_tol=1e-4)
+        # Manager history resets make the smoothing cost immediately zero.
+        env.action_manager.process_action(torch.ones((args.num_envs, 14), device=env.device))
+        assert head_action_acceleration(env).sum() > 0
+        env.action_manager.reset(partial)
+        assert not head_action_acceleration(env)[partial].any()
+        wrapped.reset()
+        actor_before = {k: p.clone() for k, p in alg.actor.named_parameters()}
+        critic_before = {k: p.clone() for k, p in alg.critic.named_parameters()}
+        runner.learn(1)
+        assert all(torch.equal(actor_before[k], p) for k, p in alg.actor.named_parameters())
+        assert all(torch.equal(critic_before[k], p) for k, p in alg.critic.named_parameters())
+        assert alg.actor.obs_normalizer.count > 0 and alg.critic.obs_normalizer.count > 0
+        assert alg.optimizer.state
+        runner.learn(1)
+        assert any(not torch.equal(actor_before[k], p) for k, p in alg.actor.named_parameters())
+        assert any(not torch.equal(critic_before[k], p) for k, p in alg.critic.named_parameters())
+        rates = [g["lr"] for g in alg.optimizer.param_groups]
+        assert math.isclose(rates[0], 1e-4/49) and math.isclose(rates[1], 2e-4/49)
+        path = args.out / "initial" / "model_scratch_2.pt"
+        saved = torch.load(path, weights_only=True, map_location="cpu")
+        assert saved["infos"]["kind"] == "sitstand_scratch" and saved["iter"] == 2
+        assert saved["optimizer_warmup"]["freeze_actor_normalization"] is False
+        session = ort.InferenceSession(str(args.out / "initial" / "initial.onnx"), providers=['CPUExecutionProvider'])
+        max_error = 0.
+        rng = np.random.default_rng(42)
+        for _ in range(16):
+            obs = rng.normal(0., .2, (1, 61)).astype(np.float32)
+            with torch.no_grad():
+                expected = alg.actor(TensorDict({'actor': torch.tensor(obs, device=env.device)}, batch_size=[1])).cpu().numpy()
+            actual = session.run(None, {session.get_inputs()[0].name: obs})[0]
+            np.testing.assert_allclose(actual, expected, rtol=1e-4, atol=1e-5)
+            max_error = max(max_error, float(np.max(np.abs(actual - expected))))
+        resume_cfg = asdict(agent)
+        resume_cfg["resume"] = True
+        resumed = runner_cls(wrapped, resume_cfg, str(args.out / "resumed"), device="cuda:0")
+        resumed.load(str(path))
+        assert resumed.alg.completed_updates == 2
+        assert resumed.alg.actor.obs_normalizer.until is None
+        assert resumed.alg.actor.obs_normalizer.count == alg.actor.obs_normalizer.count
+        assert len(resumed.alg.optimizer.param_groups) == 2 and resumed.alg.optimizer.state
+        for key, state in saved['optimizer_state_dict']['state'].items():
+            for name in ('step', 'exp_avg', 'exp_avg_sq'):
+                assert torch.equal(state[name], resumed.alg.optimizer.state_dict()['state'][key][name].cpu())
+        resumed.learn(1)
+        assert resumed.alg.completed_updates == 3
+        resumed.alg.completed_updates = 49
+        resumed.alg._set_learning_rate()
+        assert [g['lr'] for g in resumed.alg.optimizer.param_groups] == [1e-4, 2e-4]
+        env.common_step_counter = 500*24 + 1
+        mdp.reward_weight(env, partial, **cfg.curriculum['head_smoothness'].params)
+        assert env.reward_manager.get_term_cfg('head_action_acceleration').weight == -.05
+        head._resample_command(torch.arange(args.num_envs, device=env.device))
+        assert not head.command.any()
+        result = {"num_envs": args.num_envs, "ppo_updates": 3, "random_initialization": True,
+                  "actor_and_critic_update": True, "normalizers_learning": True, "two_group_adam_resume": True,
+                  "partial_battery_resample": True, "battery_min": float(supply.min()), "battery_max": float(supply.max()),
+                  "family_counts": {name: int((families == i).sum()) for i, name in enumerate(('seated','belly','back','rolled'))},
+                  "collision_clearance_min_m": min(clearances), "collision_clearance_max_m": max(clearances),
+                  "upright_home_reward_before_weight": home, "video_files": [str(p) for p in (args.out / 'videos').glob('*.mp4')]}
+        result.update(onnx_actor_max_error=max_error, late_head_penalty=-.05,
+                      support_hull_vertices=len(env._scratch_support_vertices))
+        assert result['video_files']
+        (args.out / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
+        print('SCRATCH_VALIDATION ' + json.dumps(result), flush=True)
+    finally:
+        wrapped.close()
+
+
+if __name__ == '__main__':
+    main()

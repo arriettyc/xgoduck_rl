@@ -15,15 +15,27 @@ from mjlab_microduck.tasks.xgoduck_rl_cfg import PrivateCheckpointRunnerCfg
 
 
 class WarmupPPO(PPO):
-    """Train actor and critic together; ramp the same Adam LR for both."""
+    """Ramp Adam learning rates for joint actor/critic updates."""
 
-    def __init__(self, *args, warmup_iterations=100, **kwargs):
+    def __init__(self, *args, warmup_iterations=100, critic_learning_rate=None,
+                 freeze_actor_normalization=True, **kwargs):
         if kwargs.get("schedule") != "fixed" or kwargs.get("optimizer", "adam") != "adam":
             raise ValueError("Optimizer warm-up requires fixed-schedule Adam")
         if warmup_iterations < 2:
             raise ValueError("Warm-up needs at least two iterations")
         super().__init__(*args, **kwargs)
         self.peak_learning_rate = self.learning_rate
+        if not math.isfinite(self.peak_learning_rate) or self.peak_learning_rate <= 0:
+            raise ValueError("Peak learning rate must be finite and positive")
+        self.critic_learning_rate = critic_learning_rate
+        self.freeze_actor_normalization = freeze_actor_normalization
+        if critic_learning_rate is not None:
+            if not math.isfinite(critic_learning_rate) or critic_learning_rate <= 0:
+                raise ValueError("Critic learning rate must be finite and positive")
+            self.optimizer = torch.optim.Adam([
+                {"params": self.actor.parameters(), "lr_scale": 1.},
+                {"params": self.critic.parameters(), "lr_scale": critic_learning_rate / self.peak_learning_rate},
+            ], lr=self.peak_learning_rate)
         self.warmup_iterations = warmup_iterations
         self.completed_updates = 0
         self._set_learning_rate()
@@ -32,7 +44,7 @@ class WarmupPPO(PPO):
         fraction = min(self.completed_updates / (self.warmup_iterations - 1), 1.0)
         self.learning_rate = self.peak_learning_rate * fraction
         for group in self.optimizer.param_groups:
-            group["lr"] = self.learning_rate
+            group["lr"] = self.learning_rate * group.get("lr_scale", 1.)
 
     def update(self):
         # The first update has LR zero: Adam still accumulates its moments.
@@ -55,6 +67,8 @@ class WarmupPPO(PPO):
                 1 - error.var(correction=0) / returns.var(correction=0).clamp_min(1e-8)).item()
         if not all(math.isfinite(value) for value in result.values()):
             raise FloatingPointError(f"Nonfinite PPO diagnostics: {result}")
+        if self.critic_learning_rate is not None:
+            result["critic_learning_rate"] = self.optimizer.param_groups[1]["lr"]
         self.completed_updates += 1
         return result
 
@@ -64,6 +78,8 @@ class WarmupPPO(PPO):
             "completed_updates": self.completed_updates,
             "iterations": self.warmup_iterations,
             "peak_learning_rate": self.peak_learning_rate,
+            "critic_learning_rate": self.critic_learning_rate,
+            "freeze_actor_normalization": self.freeze_actor_normalization,
         }
         return result
 
@@ -74,12 +90,14 @@ class WarmupPPO(PPO):
                 raise ValueError("Expected a recovered warm start or a scheduled training checkpoint")
         elif (state["iterations"] != self.warmup_iterations
               or not math.isclose(state["peak_learning_rate"], self.peak_learning_rate)
+              or state.get("critic_learning_rate") != self.critic_learning_rate
+              or state.get("freeze_actor_normalization", True) != self.freeze_actor_normalization
               or state["completed_updates"] < 0):
             raise ValueError("Resume must preserve the saved warm-up schedule")
         restore_iteration = super().load(checkpoint, load_cfg, strict)
         if restore_iteration and state is not None:
             self.completed_updates = state["completed_updates"]
-        self.actor.obs_normalizer.until = 0
+        self.actor.obs_normalizer.until = 0 if self.freeze_actor_normalization else None
         self._set_learning_rate()
         return restore_iteration
 

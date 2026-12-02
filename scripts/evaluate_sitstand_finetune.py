@@ -1,7 +1,7 @@
-"""Deterministic Stand-only evaluation, reported separately for each start family."""
+"""Deterministic SitStand/recovery evaluation by start family and base voltage."""
 
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 import math
 from pathlib import Path
@@ -16,21 +16,44 @@ from mjlab.tasks.velocity.mdp import foot_contact
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checkpoint", type=Path, help="Omit to evaluate the unchanged recovered 1250 actor")
+    parser.add_argument("--task", default="Mjlab-SitStand-Flat-XgoDuck-FineTune",
+                        choices=("Mjlab-SitStand-Flat-XgoDuck-FineTune", "Mjlab-SitStand-Flat-XgoDuck-Scratch"))
+    parser.add_argument("--voltage", type=float, help="Fixed base supply; load-dependent sag remains enabled")
+    parser.add_argument("--start-family", choices=("mixed", "seated", "belly", "back", "rolled"), default="mixed")
     parser.add_argument("--num-envs", type=int, default=1024)
     parser.add_argument("--seed", type=int, default=1201)
     parser.add_argument("--ordinary-cycle", action="store_true", help="All seated starts: Stand 3 s, Sit 4 s, Stand 4 s")
     parser.add_argument("--out", type=Path, help="Required when evaluating a trained checkpoint")
     args = parser.parse_args()
+    scratch = args.task.endswith("-Scratch")
+    if scratch and args.checkpoint is None:
+        parser.error("Scratch evaluation requires --checkpoint")
+    if args.voltage is not None and not 6.0 <= args.voltage <= 8.4:
+        parser.error("--voltage must be between 6.0 and 8.4 V")
+    if args.start_family == "rolled" and not scratch:
+        parser.error("Rolled-back starts require the Scratch task")
     if args.out is None:
         if args.checkpoint:
             parser.error("--checkpoint requires --out to preserve the unchanged-actor baseline")
         name = "finetune_ordinary_baseline_1201.json" if args.ordinary_cycle else "finetune_baseline_1201.json"
         args.out = Path("logs/evaluation") / name
     torch.set_num_threads(4)
-    task = "Mjlab-SitStand-Flat-XgoDuck-FineTune"
+    task = args.task
     cfg, agent = load_env_cfg(task), load_rl_cfg(task)
     cfg.scene.num_envs, cfg.seed = args.num_envs, args.seed
     cfg.commands["twist"].sit_prob = 0
+    if args.start_family != "mixed":
+        start = cfg.events["set_ground_state"].params
+        start.update(face_down_prob=float(args.start_family == "belly"),
+                     face_up_prob=float(args.start_family in ("back", "rolled")),
+                     sitting_prob=float(args.start_family == "seated"))
+        if scratch:
+            start["flat_back_fraction"] = float(args.start_family != "rolled")
+    if args.voltage is not None:
+        robot = cfg.scene.entities["robot"]
+        robot.articulation.actuators = tuple(replace(a, vin_range=(args.voltage, args.voltage)) for a in robot.articulation.actuators)
+        if "battery_supply" in cfg.events:
+            cfg.events["battery_supply"].params["voltage_range"] = (args.voltage, args.voltage)
     if args.ordinary_cycle:
         cfg.events["set_ground_state"].params.update(face_down_prob=0., face_up_prob=0., sitting_prob=1.)
     agent.resume = args.checkpoint is not None
@@ -44,7 +67,9 @@ def main():
         else:
             runner.initialize_warm_start()
         actor = runner.get_inference_policy()
-        families = env._finetune_start_family.clone()
+        families = (env._scratch_start_family if scratch else env._finetune_start_family).clone()
+        head_energy = torch.zeros(args.num_envs, device=env.device)
+        head_velocity_energy, stable_steps = head_energy.clone(), head_energy.clone()
         hold = torch.zeros(args.num_envs, device=env.device)
         best_hold = hold.clone()
         failed = torch.zeros(args.num_envs, device=env.device, dtype=torch.bool)
@@ -87,18 +112,29 @@ def main():
                 if not sit:
                     best_hold = torch.maximum(best_hold, hold)
                 phase_success[phase] |= hold >= 1.
+                joint, backlash, bl_mask = env._head_pose_neck_ids, env._head_pose_bl_ids, env._head_pose_bl_mask
+                error = robot.data.joint_pos[:, joint] + robot.data.joint_pos[:, backlash]*bl_mask - robot.data.default_joint_pos[:, joint]
+                velocity = robot.data.joint_vel[:, joint] + robot.data.joint_vel[:, backlash]*bl_mask
+                head_energy += stable * error.square().mean(dim=1)
+                head_velocity_energy += stable * velocity.square().mean(dim=1)
+                stable_steps += stable
         result = {
             "checkpoint": str(args.checkpoint) if args.checkpoint else "unchanged_recovered_1250_actor",
             "seed": args.seed, "num_envs": args.num_envs, "seconds": steps * env.step_dt,
+            "task": task, "base_supply_v": args.voltage, "start_family": args.start_family,
             "success_definition": "At least 1 s continuous: both feet contact, tilt <15 deg, height within 15 mm below Stand, linear speed <0.1 m/s, angular speed <0.5 rad/s; any termination fails the sample.",
-            "scope": "Stand-only seated/belly/back starts under inherited training randomization; not ordinary sit-descent or hardware validation.",
+            "scope": "Stand-only starting-pose evaluation under the selected task randomization; not ordinary sit-descent or hardware validation.",
             "families": {},
         }
-        for i, name in enumerate(("seated", "belly", "back")):
+        names = ("seated", "belly", "back", "rolled") if scratch else ("seated", "belly", "back")
+        for i, name in enumerate(names):
             mask = families == i
+            count = stable_steps[mask].sum().item()
             result["families"][name] = {
                 "samples": int(mask.sum()), "successes": int(((best_hold >= 1.) & ~failed & mask).sum()),
                 "terminations": int((failed & mask).sum()),
+                "stable_head_home_rmse_rad": math.sqrt(head_energy[mask].sum().item()/count) if count else None,
+                "stable_head_velocity_rms_rad_s": math.sqrt(head_velocity_energy[mask].sum().item()/count) if count else None,
             }
         if args.ordinary_cycle:
             result["scope"] = "All seated starts; Stand 3 s, Sit 4 s, Stand 4 s; same stability criteria, Sit height within +/-15 mm."

@@ -837,6 +837,16 @@ register_mjlab_task(
     runner_cls=SitStandFineTuneRunner,
 )
 
+from .sitstand_scratch import configure_scratch_env, scratch_rl_cfg, SitStandScratchRunner
+
+register_mjlab_task(
+    task_id="Mjlab-SitStand-Flat-XgoDuck-Scratch",
+    env_cfg=configure_scratch_env(configure_fine_tune_env(use_runtime_home(_xgoduck_sitstand_cfg()))),
+    play_env_cfg=configure_scratch_env(configure_fine_tune_env(use_runtime_home(_xgoduck_sitstand_cfg(play=True)), play=True)),
+    rl_cfg=scratch_rl_cfg(XgoduckSitStandRlCfg),
+    runner_cls=SitStandScratchRunner,
+)
+
 from mjlab_microduck.play_hook import maybe_inject_latest_checkpoint
 
 # After all task ids are registered: `play TASK` with no checkpoint flag
