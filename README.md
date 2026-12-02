@@ -98,8 +98,8 @@ lemon, and charcoal palette is display-only. This viewport is not a replay of
 the low-voltage hardware capture and does not establish transfer reliability.
 
 Add `--voltage-v 6.6` for a fixed 6.6 V servo supply. This explicit override
-disables the approximate sag model and lowers its clamp to the requested
-voltage, so the inherited 7.0 V floor cannot boost a 6.6 V test. Initialization
+disables the approximate sag model and sets its clamp to the requested
+voltage, keeping the supply fixed. Initialization
 verifies the effective BAM voltage after a HOLD-only step. Without the flag,
 the existing 7.5 V nominal supply and sag settings remain in use. The model is
 still the calibrated nominal mass model, not a dynamics fit to the recorded
@@ -245,6 +245,12 @@ optimizer state; ordinary runner resume does not restore that normalization
 rule. The borrowed critic requires value validation/refitting for the new task.
 See [training plan](training_plan_1120.md) and
 [validation report](reports/sitstand_actor_recovery_1130.json).
+
+XGO SitStand training samples supply at **7.4–8.0 V**, with a modeled sag floor
+of **6.0 V**. The effective voltage is `max(sampled_voltage - load_sag, 6.0)`;
+the floor permits lower loaded voltages but does not itself sample a low battery
+or modify hardware battery protection. Fixed-voltage diagnostic overrides keep
+their explicitly requested supply settings.
 
 ## SitStand logging and private model uploads
 

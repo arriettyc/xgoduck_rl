@@ -740,7 +740,13 @@ def _xgoduck_sitstand_cfg(**kwargs):
     if kwargs.get("play", False):
         cfg.events.pop("push_robot", None)
         cfg.curriculum.pop("push_magnitude", None)
-    return configure_xgoduck_physics(cfg)
+    cfg = configure_xgoduck_physics(cfg)
+    # Permit measured low-voltage conditions; this is a sag clamp, not Vin.
+    robot = cfg.scene.entities["robot"]
+    robot.articulation.actuators = tuple(
+        replace(actuator, vin_min=6.0) for actuator in robot.articulation.actuators
+    )
+    return cfg
 
 
 register_mjlab_task(
