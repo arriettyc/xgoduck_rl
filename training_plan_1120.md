@@ -501,7 +501,7 @@ Evidence: [capture report](reports/fullcharge_sitstand_1201.json), [mechanical r
 3. Expand to plausible folded/asymmetric legs and varied neck pitch/yaw/roll, including combinations. Sample within mechanical limits; do not interpret “twisted neck” as self-intersection or joint-limit violation.
 4. Generate reset states through short physical settling rollouts rather than placing intersecting meshes below the floor. Validate contacts, finite state, penetration tolerance, root height, and joint limits; record the settling actuation convention. Initialize policy/filter/action-history state consistently after settling.
 
-Begin with a provisional 80% ordinary SitStand / 20% easy recovery episode mixture. Increase recovery coverage only after progress, retaining at least 30% ordinary behavior episodes. Fractions are initial experiment settings, not validated choices. Use Stand throughout fallen recovery episodes; exercise Sit from ordinary upright/standing conditions, not an arbitrary back-down start.
+Current user-approved starting states are seated and already fallen, without resetting an episode simply because the robot falls. Start with 50% seated / 25% belly-down / 25% back-down. Fallen-start episodes request Stand throughout; seated-start episodes first request Stand, then exercise ordinary Sit/Stand command changes. This supersedes the earlier staged 80/20 mixture proposal. The exact fractions remain experiment settings, not validated optima.
 
 Audit inherited termination conditions before training. A low torso, large tilt, or normal body-floor contact must not immediately terminate an intended fallen reset. Retain joint limits and invalid-state checks, and terminate timed-out or physically unacceptable recovery attempts. Treat legitimate body contacts during recovery separately from excessive impact or exploiting joint hard stops.
 
@@ -695,25 +695,133 @@ Use an isolated experiment configuration derived from the existing calibrated, i
 | Terrain | Flat initially |
 | Servo voltage | Startup 7.4–8.0 V, modeled sag floor 6.0 V; explicit low-voltage evaluation is configured separately |
 | GPU/job count | One PPO training job / one shared actor, with many parallel simulation environments |
-| Capacity check | 64 environments, 5 iterations for configuration smoke; then profile 256–512 and increase only within measured memory/throughput limits |
-| Episode mixture | Ordinary holds/descent/ascent plus curriculum fallen Stand starts; preserve at least 30% ordinary episodes |
+| Capacity check | 64 environments for integration smoke, then 4,096 for the first training run. Existing 4,096-environment profiling peaked at approximately 16.2 GiB on the 48 GiB GPU; recheck with fallen contacts and video enabled. |
+| Episode mixture | 50% seated / 25% belly-down / 25% back-down; no reset on falling. Seated starts subsequently exercise normal Sit/Stand command changes; fallen starts keep Stand. |
 | Head/neck | HOME in preserved baseline episodes; varied physically valid neck states in recovery episodes |
 | Disturbances | Disabled initially; add later after unassisted recovery works |
 | Physical randomization | Narrow, plausible uncertainty first; expand through stage 6 |
-| PPO learning rate | Initial proposal 1e-4; compare 5e-5 if actor drift is excessive |
+| PPO learning rate | Joint actor/critic Adam: LR 0 → 5e-5 over the first 100 PPO iterations, then hold. Fixed schedule, one shared optimizer; no critic-only phase. |
 | Exploration | Initialize a fresh, modest distribution; initial entropy-coefficient proposal 0.003, review observed actions |
 | Actor preservation | Track KL/output drift and behavior metrics on nominal states; consider reference-policy regularization there, not imitation of the old actor on fallen states |
 | Episode length | Allow several seconds for recovery and sustained standing; determine from measured recovery trajectories rather than the runtime's current 1 s timeout |
 | Training budget | Initial target: 1,749 additional PPO iterations after parity, critic initialization and smoke checks |
 | Evaluation | Fixed per-pose-family held-out set every 100–250 iterations against the 1250-derived baseline, plus nominal regression and walking handoff checks; no newer-ONNX evaluation |
+| Video | Enable `--video True --video-length 500 --video-interval 2400`: approximately 10-second clips every 100 PPO iterations at 50 Hz / 24 rollout steps. This CLI requires explicit boolean values. Also record fixed per-family evaluation episodes; one randomly selected training environment cannot establish recovery coverage. |
 
 Randomized environments feed the **same policy update**. Do not train one network per V01–V26 or give each variant a different deployment actor. The 26 variants are diagnostic evaluation cases, not automatically the training distribution. V26's filter constants must be integrated explicitly if selected; a viewport variant does not silently change the training task.
 
 **Completion gate:** trainable actor parity, finite smoke run, learned recovery progress across curriculum families, retained ordinary SitStand performance, and no persistent actuator overload or hard-stop exploitation. No training run is performed by this document update.
 
+### Final readiness review — 2026-12-01
+
+**User clarification:** warm up the fresh optimizer, not the critic separately.
+Train actor and critic together from the start. Keep existing reward weights;
+consider changing them only after observing learning. Start seated or already
+fallen, and do not reset on falls. These decisions supersede the previous review's
+critic-only warm-up and staged recovery/reward implementation requirements.
+
+- [x] Recovered actor and borrowed critic artifacts exist; earlier strict-loading
+  and actor-parity checks passed. Use only the installed 1250-derived actor.
+- [x] Calibrated SitStand masses and installed-runtime HOME are available.
+- [x] Fall termination remains disabled: resolved terminations are time limit,
+  terrain bounds and invalid state.
+- [x] W&B logging and private Hugging Face destination are configured. Rechecked
+  private/write access to `arriettyc/microduck` without uploading a checkpoint.
+- [x] W&B authentication passed a read-only API check. Headless GPU video smoke
+  passed with 64 environments, 50 recorded frames and finite rewards; MP4 saved
+  locally under `logs/evaluation/readiness_1201/videos/`. This was default-pose
+  stepping, with zero optimizer updates; it does not validate recovery training.
+- [x] Prior 4,096-environment memory profiling supports the requested starting
+  batch size. With 24 rollout steps, each iteration collects 98,304 transitions.
+- [x] Added `Mjlab-SitStand-Flat-XgoDuck-FineTune`, derived from calibrated
+  RuntimeHome. Its runner invokes `load_recovered_warm_start`, preserves frozen
+  actor normalization and starts adaptation counters at zero.
+- [x] Implemented fresh shared Adam LR warm-up in `WarmupPPO`: update 0 uses zero
+  LR while accumulating moments; update 99 reaches 5e-5. Both networks and
+  exploration parameters train together; actor normalization stays frozen.
+  Log sampled rollout policy KL and critic explained variance even with fixed LR.
+- [x] Set adaptation defaults: entropy `0.003`, 4,096 environments, 24 rollout
+  steps, 1,749 total iterations including optimizer warm-up, checkpoints every
+  100 iterations. Earlier critic-only/additional-50 proposals are withdrawn.
+- [x] Added seated / belly / back initial states and Stand command handling.
+  Lying poses use HOME joints, random yaw and ground-adjacent collision-vertex
+  clearance rather than the stock 20–25 cm drop. They settle through normal
+  physics; they are not claimed to be pre-settled static equilibria. No fall
+  termination or new fall-triggered episode reset was added.
+- [x] Kept all reward definitions/weights and inherited reward-weight curricula.
+  Existing height, upright, rise-bootstrap and posture rewards are active. Their
+  availability does not prove they are sufficient for back/belly recovery.
+- [x] Audited filtering: applied installed 50 Hz action EMA (legs 0.35 / head
+  0.45) to targets while keeping raw actions in history; clear EMA per episode,
+  preserve it across Sit/Stand transitions. Existing observation noise, delay,
+  encoder bias and IMU alignment randomization remain. Exact hardware 100 Hz
+  gyro/velocity filtering and accelerometer/complementary-gravity processing
+  remain a simulation gap; V26 is not inherited or claimed as a fitted model.
+- [x] Save/restore completed updates, Adam moments, schedule, actor-normalizer
+  freeze and environment step counter using weights-only loading. Resume starts
+  at the next update. New simulations reset physical state and RNG is not
+  restored: resume is training-state continuity, not identical trajectory replay.
+- [x] Real GPU integration smoke passed at 64 and 4,096 environments with video:
+  first zero-LR update preserved weights and initialized Adam; later updates
+  changed both networks; actor normalization stayed unchanged; safe resume
+  continued at update 2. Three updates per successful smoke, local TensorBoard
+  and checkpoint/video output only, without W&B runs or HF uploads. Results:
+  `logs/evaluation/finetune_readiness_1201/passed64/` and `passed4096/`.
+- [x] Tested the actual launch script through the standard training CLI for two
+  local-only updates at 64 environments, including config files, PT/ONNX saves
+  and video. The script sets EGL before Python imports MuJoCo and passes the
+  required explicit `--video True`. Final CLI smoke:
+  `logs/rsl_rl/xgoduck_sitstand_finetune/2026-12-01_20-06-19_cli_checked/`.
+- [x] Established fixed-seed unchanged-actor baselines with separate family
+  counts. Stand-only: seated 439/482, belly-down 106/259, back-down 0/283.
+  Separate all-seated Stand 3 s → Sit 4 s → Stand 4 s evaluation: initial Stand
+  925/1024, Sit 910/1024, final Stand 933/1024, all three phases 891/1024.
+  Success requires at least 1 s continuous foot contact, tilt <15°, goal height,
+  linear speed <0.1 m/s and angular speed <0.5 rad/s. Any termination fails the
+  sample. Results are local in `logs/evaluation/finetune_baseline_1201.json` and
+  `finetune_ordinary_baseline_1201.json`; no parameters were updated.
+- [ ] During training, compare intermediate checkpoints with these exact seeds
+  and settings, recording per-family evaluation videos, impact/effort and
+  joint-limit behavior. Do not treat three-update smoke results as learned
+  recovery, or a successful height-only pose as a stable stand.
+
+Warm-up counts are **PPO iterations**, not individual optimizer minibatch steps.
+The 100 warm-up iterations are included in 1,749 total joint-training iterations.
+At 4,096 × 24, warm-up collects 9,830,400 transitions. Adam accumulates moments
+from the first iteration even though its initial LR is zero; both networks begin
+changing on the next iteration. Borrowed critic accuracy must still be monitored.
+
+The video wrapper renders a selected environment, rather than all 4,096 worlds.
+Training MP4s are saved under the run's `videos/train/` directory; the installed
+W&B logger discovers and uploads completed MP4 files. These clips can span
+episode boundaries, so fixed-start evaluation clips remain necessary.
+
+Launch from the repository root (long training has not been started):
+
+```bash
+bash scripts/train_sitstand_finetune.sh
+```
+
+The script enables video and uses the registered 4,096-environment defaults,
+W&B metrics and private HF checkpoint uploads. Additional CLI arguments override
+defaults. For a full training-state resume, add `--agent.resume` plus explicit
+`--agent.load-run` / `--agent.load-checkpoint` (`--agent.resume True`); the standard trainer interprets
+`--agent.max-iterations` as **additional** iterations on resume, so set the
+remaining budget rather than blindly adding another 1,749.
+
+Reproduce checks with `MUJOCO_GL=egl .venv/bin/python
+scripts/validate_sitstand_finetune.py --num-envs 64` (or 4096), and evaluate the
+unchanged initializer with `.venv/bin/python scripts/evaluate_sitstand_finetune.py`.
+Evaluation has its own fixed seed and Stand-only commands; it reports each start
+family separately and does not update parameters. A trained checkpoint can be
+selected explicitly with `--checkpoint`.
+Use `--ordinary-cycle --out <path>` for the ordinary transition regression test.
+
 ## 5. Recovery rewards and preservation of ordinary SitStand
 
-Extend rewards deliberately; do not assume the ordinary seated-to-standing pose interpolation is suitable for a back-down reset.
+Initial run: retain current SitStand rewards and weights, per the user's decision.
+The recommendations below are later adjustments if measured recovery learning
+stalls; ordinary seated-to-standing shaping is not yet validated for back/belly starts.
 
 - Under **Stand**, reward progress toward upright torso orientation and standing height, then stable supporting-foot contact, low base velocity and a sustained balanced endpoint. Permit intermediate body contacts and non-monotonic height/orientation when needed for rolling or weight transfer; do not demand full-height standing immediately from the floor.
 - Apply tight default-pose tracking primarily near the standing endpoint. Do not force every joint through the old straight-line SitStand transition throughout recovery.
@@ -783,5 +891,6 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-11-30 | Recovered the installed 1250-derived actor from ONNX and borrowed the public Microduck 2250 critic; saved a trainable checkpoint with fresh Adam/exploration and frozen recovered actor normalization. All 1,307 actor parity inputs, strict safe reload, gradient and optimizer-state checks passed. | Implement recovery resets/rewards/curriculum, then validate/refit the borrowed critic before actor fine-tuning. No training iterations performed. |
 | 2026-12-01 | Recorded one charged untouched sit→stand cycle: normal sit, failed stand at 7.7–7.9 V; native recording complete and parity verified. Applied measured initial joints, board targets and loaded supply to isolated MuJoCo/BAM replays; joint tracking is close but body motion differs, including a simulated tip during descent. Robot ended torque off. | Preserve the diagnostic profile and recordings; constrain body/contact/actuator uncertainty before calling mechanics fitted. Continue the single-policy recovery-task plan without claiming that this replay is a trained or failure-calibrated model. |
 | 2026-12-01 | Configured SitStand W&B metrics and automatic private HF checkpoint uploads to `arriettyc/microduck`; verified authenticated private/write access and configuration/CLI checks. No model files uploaded or training started. | Implement the agreed recovery curriculum and critic-only warm-up, then start the controlled training smoke run with checkpoint uploads enabled. |
+| 2026-12-01 | User clarified optimizer warm-up with joint actor/critic training, seated and already-fallen starts, no reset on falling, and unchanged reward weights. Implemented the fine-tuning task/loader, shared Adam ramp, action EMA, safe resume and video launch script. Real-update smoke checks passed at 64/4096 environments and via the standard CLI; unchanged-actor ordinary/recovery baselines recorded. | Review the initial experiment settings, then launch the 1,749-iteration run. Track per-family recovery and ordinary SitStand regression; exact hardware IMU processing remains a simulation gap. No long training run or remote checkpoint upload performed. |
 | 2026-12-01 | Changed the XGO SitStand modeled voltage-sag floor from 7.0 V to 6.0 V in resolved train/play configurations; initial sampling remains 7.4–8.0 V. Other XGO task families and explicit fixed-voltage replays retain their settings. | Evaluate low-voltage slices deliberately; lowering the floor alone does not sample 6.0 V batteries or calibrate physical dynamics. |
 | 2026-12-01 | Extended W&B metrics, private HF model uploads to `arriettyc/microduck`, and the 6.0 V sag floor to all 14 XGO policy variants. Consolidated logging defaults and removed the SitStand-only floor override; verified train/play configs and sampled unchanged Microduck reference settings. | Use these defaults for the planned controlled training runs; no training or remote model upload was started. |
