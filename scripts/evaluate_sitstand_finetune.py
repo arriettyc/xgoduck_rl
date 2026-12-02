@@ -19,19 +19,23 @@ def main():
     parser.add_argument("--task", default="Mjlab-SitStand-Flat-XgoDuck-FineTune",
                         choices=("Mjlab-SitStand-Flat-XgoDuck-FineTune", "Mjlab-SitStand-Flat-XgoDuck-Scratch"))
     parser.add_argument("--voltage", type=float, help="Fixed base supply; load-dependent sag remains enabled")
-    parser.add_argument("--start-family", choices=("mixed", "seated", "belly", "back", "rolled"), default="mixed")
+    parser.add_argument("--start-family", choices=("mixed", "cycle", "seated", "belly", "back", "rolled"), default="mixed")
     parser.add_argument("--num-envs", type=int, default=1024)
     parser.add_argument("--seed", type=int, default=1201)
-    parser.add_argument("--ordinary-cycle", action="store_true", help="All seated starts: Stand 3 s, Sit 4 s, Stand 4 s")
+    parser.add_argument("--ordinary-cycle", action="store_true", help="Stand→Sit→Stand; Scratch starts standing, FineTune retains its seated baseline")
     parser.add_argument("--out", type=Path, help="Required when evaluating a trained checkpoint")
     args = parser.parse_args()
     scratch = args.task.endswith("-Scratch")
+    if scratch and args.start_family == "cycle":
+        args.ordinary_cycle = True
+    if scratch and args.ordinary_cycle and args.start_family not in ("mixed", "cycle"):
+        parser.error("--ordinary-cycle requires --start-family mixed or cycle")
     if scratch and args.checkpoint is None:
         parser.error("Scratch evaluation requires --checkpoint")
     if args.voltage is not None and not 6.0 <= args.voltage <= 8.4:
         parser.error("--voltage must be between 6.0 and 8.4 V")
-    if args.start_family == "rolled" and not scratch:
-        parser.error("Rolled-back starts require the Scratch task")
+    if args.start_family in ("cycle", "rolled") and not scratch:
+        parser.error("Cycle and rolled-back starts require the Scratch task")
     if args.out is None:
         if args.checkpoint:
             parser.error("--checkpoint requires --out to preserve the unchanged-actor baseline")
@@ -42,19 +46,24 @@ def main():
     cfg, agent = load_env_cfg(task), load_rl_cfg(task)
     cfg.scene.num_envs, cfg.seed = args.num_envs, args.seed
     cfg.commands["twist"].sit_prob = 0
-    if args.start_family != "mixed":
+    if scratch:
+        from mjlab_microduck.tasks.sitstand_scratch import START_FAMILIES
+        cfg.commands["twist"].schedule_cycle = False  # Evaluator controls commands explicitly.
+        family = "cycle" if args.ordinary_cycle else args.start_family
+        if family != "mixed":
+            cfg.events["set_ground_state"].params["episode_probabilities"] = tuple(
+                float(name == family) for name in START_FAMILIES)
+    elif args.start_family != "mixed":
         start = cfg.events["set_ground_state"].params
         start.update(face_down_prob=float(args.start_family == "belly"),
                      face_up_prob=float(args.start_family in ("back", "rolled")),
                      sitting_prob=float(args.start_family == "seated"))
-        if scratch:
-            start["flat_back_fraction"] = float(args.start_family != "rolled")
     if args.voltage is not None:
         robot = cfg.scene.entities["robot"]
         robot.articulation.actuators = tuple(replace(a, vin_range=(args.voltage, args.voltage)) for a in robot.articulation.actuators)
         if "battery_supply" in cfg.events:
             cfg.events["battery_supply"].params["voltage_range"] = (args.voltage, args.voltage)
-    if args.ordinary_cycle:
+    if args.ordinary_cycle and not scratch:
         cfg.events["set_ground_state"].params.update(face_down_prob=0., face_up_prob=0., sitting_prob=1.)
     agent.resume = args.checkpoint is not None
     agent.hf_model_repo = None
@@ -78,7 +87,7 @@ def main():
         command = env.command_manager.get_term("twist")
         phase_success = torch.zeros((3, args.num_envs), device=env.device, dtype=torch.bool)
         # Stop before the scheduled timeout so every score belongs to one start.
-        steps = round(11 / env.step_dt) if args.ordinary_cycle else env.max_episode_length - 1
+        steps = round(11 / env.step_dt) if args.ordinary_cycle and not scratch else env.max_episode_length - 1
         previous_phase = 0
         with torch.inference_mode():
             for step in range(steps):
@@ -122,11 +131,12 @@ def main():
             "checkpoint": str(args.checkpoint) if args.checkpoint else "unchanged_recovered_1250_actor",
             "seed": args.seed, "num_envs": args.num_envs, "seconds": steps * env.step_dt,
             "task": task, "base_supply_v": args.voltage, "start_family": args.start_family,
+            "command_mode": "stand_sit_stand" if args.ordinary_cycle else "stand_only",
             "success_definition": "At least 1 s continuous: both feet contact, tilt <15 deg, height within 15 mm below Stand, linear speed <0.1 m/s, angular speed <0.5 rad/s; any termination fails the sample.",
             "scope": "Stand-only starting-pose evaluation under the selected task randomization; not ordinary sit-descent or hardware validation.",
             "families": {},
         }
-        names = ("seated", "belly", "back", "rolled") if scratch else ("seated", "belly", "back")
+        names = START_FAMILIES if scratch else ("seated", "belly", "back")
         for i, name in enumerate(names):
             mask = families == i
             count = stable_steps[mask].sum().item()
@@ -137,7 +147,8 @@ def main():
                 "stable_head_velocity_rms_rad_s": math.sqrt(head_velocity_energy[mask].sum().item()/count) if count else None,
             }
         if args.ordinary_cycle:
-            result["scope"] = "All seated starts; Stand 3 s, Sit 4 s, Stand 4 s; same stability criteria, Sit height within +/-15 mm."
+            result["scope"] = ("All standing starts; Stand 3 s, Sit 4 s, Stand to episode end."
+                               if scratch else "All seated starts; Stand 3 s, Sit 4 s, Stand 4 s.")
             result["ordinary_cycle"] = {
                 name: int((phase_success[i] & ~failed).sum())
                 for i, name in enumerate(("initial_stand", "sit", "final_stand"))}

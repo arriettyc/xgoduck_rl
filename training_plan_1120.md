@@ -944,10 +944,27 @@ actor or donor critic is loaded. Saved files are `model_scratch_<updates>.pt`.
 W&B metrics and private HF checkpoint/export uploads use the existing shared
 configuration; scratch and fine-tuning runs have separate log/upload prefixes.
 
-Starts are 50% seated, 25% belly-down, 12.5% flat back and 12.5% partially rolled
-back (either side, up to 90°). HOME-joint lying poses use exact support heights
+Per the updated user instruction, episodes now sample these five types:
+
+| Episode type | Probability | Command flow |
+|---|---:|---|
+| Standing at HOME | 10% | Stand → Sit → Stand |
+| Seated | 20% | Stand throughout |
+| Belly-down | 20% | Stand throughout |
+| Flat back | 30% | Stand throughout |
+| Partially rolled back toward either side | 20% | Stand throughout |
+
+The standing cycle uses 3 seconds Stand, 4 seconds Sit and 5 seconds Stand within
+the 12-second episode. It is deterministic rather than randomly resampling Sit
+commands. Seated starts no longer resample Sit: their task is seated→Stand only.
+Only the standing cycle clears EMA/history when entering Sit; returning to Stand
+preserves it. Probabilities describe independent draws per episode, not exact
+quotas in a finite reset batch. The FineTune control's original sampling remains.
+
+Rolled starts range toward either side by up to 90°. HOME-joint starting poses use exact support heights
 from a cached convex hull of the live floor-collision meshes. Independent MuJoCo
-distance queries verified approximately 1 mm initial clearance. These starts
+distance queries verify approximately 1 mm initial clearance, including standing
+starts, which use HOME joints without initial torso tilt noise. These starts
 still settle through normal physics and do not reset automatically on falling.
 Velocity pushes are disabled for initial discovery; other inherited physical
 randomization and regularization curricula remain.
@@ -959,8 +976,9 @@ strengthens from the coarse 0.75 reward to a maximum 1.5 near the upright goal
 height; it stays weaker during recovery. Extra head acceleration cost is zero
 initially, -0.01 after 100 iterations and -0.05 after 500. New metrics include
 head HOME error, output-joint velocity through backlash, raw-action acceleration,
-base-voltage coverage, and per-start-family current-episode stable-stand latches.
-Those latches are training telemetry, not held-out episode success rates.
+base-voltage coverage, per-start-family current-episode stable-stand latches, and
+a full-cycle completion metric requiring stable initial Stand, Sit and final
+Stand. Those latches are training telemetry, not held-out episode success rates.
 
 Training clips use a closer single-robot camera at 640×480, with 10-second clips
 every 100 PPO iterations. Launch when ready:
@@ -980,14 +998,17 @@ remains active, so `--voltage` fixes base supply rather than loaded bus voltage:
 ```
 
 Repeat for `seated`, `belly`, `back`, `rolled` and 6.5/7.0/7.5/8.0 V. Use
-`--ordinary-cycle` for Stand→Sit→Stand regression; supply a distinct output path.
+`--start-family cycle` or `--ordinary-cycle` for standing-start Stand→Sit→Stand
+regression; supply a distinct output path. The evaluator controls commands
+explicitly and labels its command mode; mixed Stand-only evaluation is distinct
+from full-cycle evaluation.
 Evaluation also reports HOME-angle RMSE and actual head-joint velocity while
 the robot meets the stable goal criteria. Compare available checkpoints around
 250-iteration intervals, or stop the first run at 250 to produce that exact final
 checkpoint. Do not infer success from a three-update smoke checkpoint.
 
 Validation: real three-update GPU smoke passed at 128 and 4,096 environments,
-covering both learning networks/normalizers, partial voltage reset, all four
+covering both learning networks/normalizers, partial voltage reset, starting-pose
 start families, nonpenetrating rolled starts, head reward gating, two-group Adam
 and safe resume. The actual launcher passed two offline CLI iterations with
 YAML/PT/ONNX/video output. FineTune's regression checks also passed. Evidence:
@@ -995,6 +1016,14 @@ YAML/PT/ONNX/video output. FineTune's regression checks also passed. Evidence:
 `logs/evaluation/scratch_control_regression_1202/`, and
 `logs/evaluation/sitstand_scratch_eval_1202/`. No scratch experiment has been
 launched with W&B or remote uploads enabled.
+
+Five-way sampling revision validation: actual environment steps at 3 s and 7 s
+verified that only cycle episodes switch commands, the first Sit observation has
+zero action history, and Stand preserves the filter/history. The 4,096-world
+batch contained 365 cycle / 808 seated / 853 belly / 1,242 flat-back / 828 rolled
+starts, consistent with the requested probabilities. Initial HOME-state floor
+clearance, optimizer resume and ONNX parity passed again. Evidence:
+`logs/evaluation/sitstand_episode_mix_1202/checked4096/`.
 
 ## 5. Recovery rewards and preservation of ordinary SitStand
 

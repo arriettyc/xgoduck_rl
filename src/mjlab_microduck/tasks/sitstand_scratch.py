@@ -1,4 +1,4 @@
-"""Scratch SitStand: episode battery variation, HOME head and rolled-back starts."""
+"""Scratch SitStand: five episode types, low battery, HOME head and recovery."""
 
 from copy import deepcopy
 from dataclasses import dataclass, fields, replace
@@ -14,8 +14,43 @@ from mjlab.viewer.viewer_config import ViewerConfig
 
 from mjlab_microduck.tasks import MicroduckOnPolicyRunner, mdp
 from mjlab_microduck.tasks.fine_tuning import WarmupPpoCfg
-from mjlab_microduck.tasks.sitstand_finetune import seated_or_fallen_start
+from mjlab_microduck.tasks.sitstand_finetune import (
+    seated_or_fallen_start, RecoveryStartCommand, RecoveryStartCommandCfg,
+)
 from mjlab_microduck.tasks.xgoduck_rl_cfg import PrivateCheckpointRunnerCfg
+
+START_FAMILIES = ("cycle", "seated", "belly", "back", "rolled")
+
+
+class ScratchPostureCommand(RecoveryStartCommand):
+    def __init__(self, cfg, env):
+        if cfg.initial_stand_s <= 0 or cfg.sit_s <= 0 or cfg.initial_stand_s + cfg.sit_s >= env.cfg.episode_length_s:
+            raise ValueError("The cycle needs positive Stand/Sit durations and time for a final Stand")
+        super().__init__(cfg, env)
+
+    def compute(self, dt):
+        families = getattr(self._env_ref, "_scratch_start_family", None)
+        cycle = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device) if families is None else families == 0
+        age = self._env_ref.episode_length_buf * self._env_ref.step_dt
+        phase = torch.where(age < self.cfg.initial_stand_s, 0,
+                            torch.where(age < self.cfg.initial_stand_s + self.cfg.sit_s, 1, 2))
+        self.cycle_phase = torch.where(cycle, phase, 0)
+        if self.cfg.schedule_cycle:
+            self.vel_command_b[:] = 0
+            self.vel_command_b[cycle & (phase == 1), 0] = 1
+            self.time_left[:] = 1e6  # Episode schedule replaces random command resampling.
+        super().compute(dt)
+
+
+@dataclass(kw_only=True)
+class ScratchPostureCommandCfg(RecoveryStartCommandCfg):
+    initial_stand_s: float = 3.
+    sit_s: float = 4.
+    schedule_cycle: bool = True
+    class_type: type = ScratchPostureCommand
+
+    def build(self, env):
+        return ScratchPostureCommand(self, env)
 
 
 def sample_battery(env, env_ids, voltage_range=(6.5, 8.0)):
@@ -54,28 +89,35 @@ def _support_vertices(env):
     return torch.tensor(vertices[ConvexHull(vertices).vertices], device=env.device, dtype=torch.float32)
 
 
-def scratch_ground_start(env, env_ids, flat_back_fraction=.5, **params):
-    seated_or_fallen_start(env, env_ids, **params)
+def scratch_ground_start(env, env_ids, episode_probabilities=(.1, .2, .2, .3, .2), **params):
     ids = env_ids.long()
-    back = env._finetune_start_family[ids] == 2
-    flat = back & (torch.rand(len(ids), device=env.device) < flat_back_fraction)
+    weights = torch.tensor(episode_probabilities, device=env.device, dtype=torch.float32)
+    if weights.shape != (5,) or (weights < 0).any() or not torch.isfinite(weights).all() or weights.sum() <= 0:
+        raise ValueError("Expected five finite nonnegative episode probabilities with positive total")
+    families = torch.multinomial(weights, len(ids), replacement=True)
     if not hasattr(env, "_scratch_start_family"):
         env._scratch_start_family = torch.zeros(env.num_envs, dtype=torch.long, device=env.device)
-    # 0 seated, 1 belly, 2 flat back, 3 partially rolled back (either side).
-    env._scratch_start_family[ids] = env._finetune_start_family[ids]
-    env._scratch_start_family[ids[back & ~flat]] = 3
-    if flat.any():
-        yaw = torch.rand(int(flat.sum()), device=env.device) * 2 * math.pi - math.pi
-        c, s = torch.cos(yaw / 2) / math.sqrt(2), torch.sin(yaw / 2) / math.sqrt(2)
-        env.sim.data.qpos[ids[flat], 3:7] = torch.stack([c, s, -c, s], dim=1)
-    fallen = ids[env._finetune_fallen_start[ids]]
-    if len(fallen):
+    env._scratch_start_family[ids] = families
+    for family in range(5):
+        selected = ids[families == family]
+        if not len(selected):
+            continue
+        options = dict(params, standing_prob=float(family == 0), sitting_prob=float(family == 1),
+                       face_down_prob=float(family == 2), face_up_prob=float(family >= 3),
+                       face_up_roll_max=math.pi/2 if family == 4 else 0.)
+        if family == 0:
+            options["sitting_tilt_max"] = 0.  # Standing cycle starts at HOME, with random yaw.
+        seated_or_fallen_start(env, selected, **options)
+    home_ids = ids[families != 1]
+    if len(home_ids):
         if not hasattr(env, "_scratch_support_vertices"):
             env._scratch_support_vertices = _support_vertices(env)
-        w, x, y, z = env.sim.data.qpos[fallen, 3:7].unbind(dim=1)
+        env.sim.data.qpos[home_ids, 7:] = env.scene["robot"].data.default_joint_pos[home_ids]
+        env.sim.data.qvel[home_ids] = 0
+        w, x, y, z = env.sim.data.qpos[home_ids, 3:7].unbind(dim=1)
         world_z = torch.stack([2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)], dim=1)
         lowest = (world_z @ env._scratch_support_vertices.T).amin(dim=1)
-        env.sim.data.qpos[fallen, 2] = .001 - lowest
+        env.sim.data.qpos[home_ids, 2] = .001 - lowest
 
 
 def head_home_tracking(env, std=.5, fine_std=.12, fine_weight=.5, recovery_scale=.5):
@@ -105,17 +147,30 @@ def head_home_tracking(env, std=.5, fine_std=.12, fine_weight=.5, recovery_scale
     if not hasattr(env, "_scratch_stand_hold"):
         env._scratch_stand_hold = torch.zeros(env.num_envs, device=env.device)
         env._scratch_ever_stood = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
+        env._scratch_cycle_stages = torch.zeros((env.num_envs, 3), dtype=torch.bool, device=env.device)
+        env._scratch_metric_phase = command.cycle_phase.clone()
     fresh = env.episode_length_buf <= 1
     env._scratch_stand_hold[fresh] = 0
     env._scratch_ever_stood[fresh] = False
+    env._scratch_cycle_stages[fresh] = False
+    changed = env._scratch_metric_phase != command.cycle_phase
+    env._scratch_stand_hold[changed] = 0
+    env._scratch_metric_phase = command.cycle_phase.clone()
     feet = env.scene["feet_ground_contact"].data.found.reshape(env.num_envs, -1).bool().all(dim=1)
-    stable = ((command.command[:, 0] < .5) & (cos_tilt > math.cos(math.radians(15)))
-              & (z > command._stand_z - .015) & feet
+    sitting = command.command[:, 0] > .5
+    stable = ((cos_tilt > math.cos(math.radians(15)))
+              & (z > target_z - .015) & (~sitting | (z < target_z + .015)) & feet
               & (robot.data.root_link_lin_vel_w.norm(dim=1) < .1)
               & (robot.data.root_link_ang_vel_w.norm(dim=1) < .5))
     env._scratch_stand_hold = torch.where(stable, env._scratch_stand_hold + env.step_dt, 0.)
-    env._scratch_ever_stood |= env._scratch_stand_hold >= 1.
-    for i, name in enumerate(("seated", "belly", "back", "rolled")):
+    held = env._scratch_stand_hold >= 1.
+    env._scratch_ever_stood |= held & ~sitting
+    cycle = env._scratch_start_family == 0
+    completed_phase = (held & cycle & (sitting == (command.cycle_phase == 1))).nonzero().flatten()
+    env._scratch_cycle_stages[completed_phase, command.cycle_phase[completed_phase]] = True
+    env.extras["log"]["Metrics/stand_sit_stand_complete"] = (
+        (cycle & env._scratch_cycle_stages.all(dim=1)).sum() / cycle.sum().clamp_min(1))
+    for i, name in enumerate(START_FAMILIES):
         members = env._scratch_start_family == i
         env.extras["log"][f"Metrics/ever_stable_stand/{name}"] = (
             (members & env._scratch_ever_stood).sum() / members.sum().clamp_min(1))
@@ -140,8 +195,14 @@ def configure_scratch_env(cfg):
     cfg.curriculum.pop("head_pose_range", None)
     cfg.events.pop("push_robot", None)
     cfg.curriculum.pop("push_magnitude", None)
+    command = cfg.commands["twist"]
+    cfg.commands["twist"] = ScratchPostureCommandCfg(**{
+        f.name: getattr(command, f.name) for f in fields(command) if f.name != "class_type"})
     cfg.events["set_ground_state"].func = scratch_ground_start
-    cfg.events["set_ground_state"].params.update(face_up_roll_max=math.pi/2, flat_back_fraction=.5)
+    start = cfg.events["set_ground_state"]
+    start.params = {key: value for key, value in start.params.items()
+                    if key not in ("face_down_prob", "face_up_prob", "sitting_prob", "standing_prob")}
+    start.params["episode_probabilities"] = (.1, .2, .2, .3, .2)
     cfg.events["battery_supply"] = EventTermCfg(func=sample_battery, mode="reset", params={"voltage_range": (6.5, 8.0)})
     robot = cfg.scene.entities["robot"]
     robot.articulation.actuators = tuple(replace(a, vin_range=(6.5, 8.0)) for a in robot.articulation.actuators)

@@ -16,7 +16,7 @@ from mjlab.rl import RslRlVecEnvWrapper
 from mjlab.tasks.registry import load_env_cfg, load_rl_cfg, load_runner_cls
 from mjlab.utils.wrappers.video_recorder import VideoRecorder
 
-from mjlab_microduck.tasks.sitstand_scratch import head_home_tracking, head_action_acceleration
+from mjlab_microduck.tasks.sitstand_scratch import head_home_tracking, head_action_acceleration, START_FAMILIES
 from mjlab_microduck.tasks import mdp
 
 
@@ -29,6 +29,8 @@ def main():
     torch.set_num_threads(4)
     task = "Mjlab-SitStand-Flat-XgoDuck-Scratch"
     cfg, agent = load_env_cfg(task), load_rl_cfg(task)
+    probabilities = cfg.events['set_ground_state'].params['episode_probabilities']
+    assert probabilities == (.1, .2, .2, .3, .2)
     assert not hasattr(agent, "warm_start_checkpoint")
     assert load_env_cfg(task, play=True).scene.num_envs == 1
     control = load_env_cfg("Mjlab-SitStand-Flat-XgoDuck-FineTune")
@@ -59,12 +61,15 @@ def main():
         assert not torch.equal(supply[partial], actuator.vin_tensor[partial])
         assert torch.equal(supply[1::2], actuator.vin_tensor[1::2])
         families = env._scratch_start_family.clone()
-        assert all((families == i).any() for i in range(4))
+        assert all((families == i).any() for i in range(5))
+        if args.num_envs >= 4096:
+            observed = torch.bincount(families, minlength=5).float() / args.num_envs
+            assert torch.all((observed - torch.tensor(probabilities, device=env.device)).abs() < .03)
         # Check every lying initial state against the configured MuJoCo shapes.
         model = env.sim.mj_model
         floors = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_PLANE]
         clearances = []
-        for idx in (families > 0).nonzero().flatten().tolist():
+        for idx in (families != 1).nonzero().flatten().tolist():
             data = mujoco.MjData(model)
             data.qpos[:] = env.sim.data.qpos[idx].cpu().numpy()
             mujoco.mj_forward(model, data)
@@ -75,6 +80,36 @@ def main():
                              or model.geom_contype[f] & model.geom_conaffinity[g])]
             clearances.append(min(distances))
         assert min(clearances) >= -1e-5 and max(clearances) <= .005
+        # Fixed schedule: only standing-start episodes enter Sit; all other
+        # families retain Stand. Sit must clear history; Stand must preserve it.
+        command = env.command_manager.get_term('twist')
+        cycle = families == 0
+        with torch.no_grad():
+            env.episode_length_buf[:] = 149  # 2.98 s at 50 Hz
+            env.action_manager.process_action(torch.ones((args.num_envs, 14), device=env.device))
+            command.compute(0.)
+            assert not command.command.any()
+            sit_obs, _, _, _ = wrapped.step(torch.ones((args.num_envs, 14), device=env.device))
+            assert (env.episode_length_buf == 150).all()
+            assert torch.equal(command.command[:, 0].bool(), cycle)
+            assert not env.action_manager.action[cycle].any()
+            assert not env.action_manager.get_term('joint_pos').filtered[cycle].any()
+            assert not sit_obs['actor'][cycle, 34:48].any()
+            assert sit_obs['actor'][cycle, 48].all()
+            assert not sit_obs['actor'][~cycle, 48].any()
+            env.action_manager.process_action(torch.ones((args.num_envs, 14), device=env.device))
+            env.episode_length_buf[:] = 349
+            command.compute(0.)
+            assert torch.equal(command.command[:, 0].bool(), cycle)
+            carry = env.action_manager.get_term('joint_pos').filtered.clone()
+            stand_obs, _, _, _ = wrapped.step(torch.ones((args.num_envs, 14), device=env.device))
+            assert (env.episode_length_buf == 350).all()
+            assert not command.command.any()
+            alpha = env.action_manager.get_term('joint_pos').alpha
+            assert torch.allclose(env.action_manager.get_term('joint_pos').filtered, carry*alpha + (1-alpha))
+            assert env.action_manager.action.all()
+            assert not stand_obs['actor'][:, 48].any() and stand_obs['actor'][:, 34:48].all()
+        wrapped.reset()
         head = env.command_manager.get_term("head_pose")
         head._resample_command(torch.arange(args.num_envs, device=env.device))
         assert not head.command.any() and "head_pose_range" not in cfg.curriculum
@@ -149,7 +184,8 @@ def main():
         result = {"num_envs": args.num_envs, "ppo_updates": 3, "random_initialization": True,
                   "actor_and_critic_update": True, "normalizers_learning": True, "two_group_adam_resume": True,
                   "partial_battery_resample": True, "battery_min": float(supply.min()), "battery_max": float(supply.max()),
-                  "family_counts": {name: int((families == i).sum()) for i, name in enumerate(('seated','belly','back','rolled'))},
+                  "family_counts": {name: int((families == i).sum()) for i, name in enumerate(START_FAMILIES)},
+                  "cycle_schedule_seconds": [3, 4, 5], "stand_only_other_families": True,
                   "collision_clearance_min_m": min(clearances), "collision_clearance_max_m": max(clearances),
                   "upright_home_reward_before_weight": home, "video_files": [str(p) for p in (args.out / 'videos').glob('*.mp4')]}
         result.update(onnx_actor_max_error=max_error, late_head_penalty=-.05,
