@@ -679,10 +679,8 @@ ONNX when export succeeds, configs, and a checksum/normalization manifest under
 `runs/<experiment>/<run_directory>/`.
 
 Authenticated HF access, private visibility and write permission were verified
-on 2026-12-01. Ten offline checks cover all three task defaults, runner save
-integration, fresh/stale/incomplete exports, payload allowlisting, private
-visibility enforcement, corrupted snapshots and failed-upload retries. No
-remote checkpoint upload or training run was performed during setup.
+on 2026-12-01. Configuration, CLI and syntax checks passed. No remote checkpoint
+upload or training run was performed during setup.
 Failures retain snapshots locally and retry on the next save; the explicit
 retry command and authentication instructions are documented in the README.
 Private `my_notes.md` and raw hardware logs are excluded from the upload set.
@@ -783,4 +781,4 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-11-30 | User selected the 1250-derived actor exclusively and declined newer-ONNX evaluation. Planned approximately 1,749 additional PPO iterations; original 1250/2999 trainable checkpoints remain unavailable. | Reconstruct and verify the installed actor; implement recovery curriculum and train with fresh critic/optimizer state. Compare against the unchanged 1250-derived baseline; actual 2999 checkpoint comparison awaits its release. |
 | 2026-11-30 | Recovered the installed 1250-derived actor from ONNX and borrowed the public Microduck 2250 critic; saved a trainable checkpoint with fresh Adam/exploration and frozen recovered actor normalization. All 1,307 actor parity inputs, strict safe reload, gradient and optimizer-state checks passed. | Implement recovery resets/rewards/curriculum, then validate/refit the borrowed critic before actor fine-tuning. No training iterations performed. |
 | 2026-12-01 | Recorded one charged untouched sit→stand cycle: normal sit, failed stand at 7.7–7.9 V; native recording complete and parity verified. Applied measured initial joints, board targets and loaded supply to isolated MuJoCo/BAM replays; joint tracking is close but body motion differs, including a simulated tip during descent. Robot ended torque off. | Preserve the diagnostic profile and recordings; constrain body/contact/actuator uncertainty before calling mechanics fitted. Continue the single-policy recovery-task plan without claiming that this replay is a trained or failure-calibrated model. |
-| 2026-12-01 | Configured SitStand W&B metrics and automatic private HF checkpoint uploads to `arriettyc/microduck`; verified authenticated private/write access and ten offline routing/privacy/retry/export checks. No model files uploaded or training started. | Implement the agreed recovery curriculum and critic-only warm-up, then start the controlled training smoke run with checkpoint uploads enabled. |
+| 2026-12-01 | Configured SitStand W&B metrics and automatic private HF checkpoint uploads to `arriettyc/microduck`; verified authenticated private/write access and configuration/CLI checks. No model files uploaded or training started. | Implement the agreed recovery curriculum and critic-only warm-up, then start the controlled training smoke run with checkpoint uploads enabled. |

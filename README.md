@@ -291,7 +291,6 @@ Retry pending snapshots without starting training:
   --repo arriettyc/microduck --run-dir logs/rsl_rl/<experiment>/<run_directory>
 ```
 
-Offline validation: `.venv/bin/python scripts/validate_private_checkpoint_upload.py`.
 The recovered-actor loader and planned critic-only warm-up remain separate
 from this logging configuration; enabling uploads does not start training.
 

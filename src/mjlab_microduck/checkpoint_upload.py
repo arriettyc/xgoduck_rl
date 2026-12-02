@@ -17,17 +17,15 @@ from huggingface_hub.utils import validate_repo_id
 
 
 class PrivateCheckpointUploader:
-    def __init__(self, repo_id: str, run_dir: Path, *, api=None):
+    def __init__(self, repo_id: str, run_dir: Path):
         validate_repo_id(repo_id)
         self.repo_id = repo_id
         self.run_dir = Path(run_dir).resolve()
         self.prefix = f"runs/{self.run_dir.parent.name}/{self.run_dir.name}"
         self.queue = self.run_dir/".hf_upload_queue"
-        if api is None:
-            if get_token() is None:
-                raise RuntimeError("HF checkpoint upload requires login: run `.venv/bin/hf auth login` before training. No token is stored in training config.")
-            api = HfApi()
-        self.api = api
+        if get_token() is None:
+            raise RuntimeError("HF checkpoint upload requires login: run `.venv/bin/hf auth login` before training.")
+        self.api = HfApi()
         try:
             self._require_private()
         except RepositoryNotFoundError:
