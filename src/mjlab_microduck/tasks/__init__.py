@@ -311,7 +311,7 @@ for _task_id, _make_cfg, _kw, _rl_cfg, _robot_cfg in _BACKLASH_TASKS:
 
 # XgoDuck velocity: walk recipe with the XgoDuck XML and spawn height.
 from copy import deepcopy
-from dataclasses import replace, dataclass, fields
+from dataclasses import replace
 
 import math
 
@@ -327,19 +327,7 @@ from mjlab_microduck.robot.xgoduck_constants import (
 from . import mdp as microduck_mdp
 from .microduck_standup_env_cfg import STAND_Z as _MICRODUCK_STANDUP_STAND_Z
 
-from mjlab.rl import RslRlOnPolicyRunnerCfg
-
-
-@dataclass
-class PrivateCheckpointRunnerCfg(RslRlOnPolicyRunnerCfg):
-    hf_model_repo: str | None = None
-
-
-def with_private_checkpoint_upload(cfg, repo_id):
-    # Preserve nested PPO config types and expose the HF destination to CLI/YAML.
-    values = {f.name: deepcopy(getattr(cfg, f.name)) for f in fields(cfg)}
-    values.update(logger="wandb", upload_model=False, hf_model_repo=repo_id)
-    return PrivateCheckpointRunnerCfg(**values)
+from .xgoduck_rl_cfg import with_private_checkpoint_upload
 
 
 # Drop-from-air standup: 10 cm above measured stand height, 2 s frozen, then rise.
@@ -366,14 +354,10 @@ _XGODUCK_PICK_POSE = {
     "right_ankle": math.radians(-50),
 }
 
-# TensorBoard logs under logs/rsl_rl/xgoduck_velocity/.
-XgoduckRlCfg = replace(
-    MicroduckRlCfg,
-    logger="tensorboard",
-    experiment_name="xgoduck_velocity",
-    run_name="xgoduck",
-    upload_model=False,
-)
+# Local checkpoints under logs/rsl_rl/xgoduck_velocity/.
+XgoduckRlCfg = with_private_checkpoint_upload(replace(
+    MicroduckRlCfg, experiment_name="xgoduck_velocity", run_name="xgoduck",
+))
 
 
 from mjlab.managers import RewardTermCfg
@@ -503,28 +487,15 @@ register_mjlab_task(
 
 # XgoDuck StandUp / GroundPick / SitStand use the full-contact model.
 # Heights measured on the upstream trunk are shifted to XGODUCK_STAND_Z.
-XgoduckStandUpRlCfg = replace(
-    MicroduckStandUpRlCfg,
-    logger="tensorboard",
-    experiment_name="xgoduck_standup",
-    run_name="xgoduck",
-    upload_model=False,
-)
-XgoduckGroundPickRlCfg = replace(
-    MicroduckGroundPickRlCfg,
-    logger="tensorboard",
-    experiment_name="xgoduck_ground_pick",
-    run_name="xgoduck",
-    upload_model=False,
-)
-XgoduckSitStandRlCfg = with_private_checkpoint_upload(
-    replace(
-        MicroduckSitStandRlCfg,
-        experiment_name="xgoduck_sitstand",
-        run_name="xgoduck",
-    ),
-    repo_id="arriettyc/microduck",
-)
+XgoduckStandUpRlCfg = with_private_checkpoint_upload(replace(
+    MicroduckStandUpRlCfg, experiment_name="xgoduck_standup", run_name="xgoduck",
+))
+XgoduckGroundPickRlCfg = with_private_checkpoint_upload(replace(
+    MicroduckGroundPickRlCfg, experiment_name="xgoduck_ground_pick", run_name="xgoduck",
+))
+XgoduckSitStandRlCfg = with_private_checkpoint_upload(replace(
+    MicroduckSitStandRlCfg, experiment_name="xgoduck_sitstand", run_name="xgoduck",
+))
 
 
 def _retarget_xgoduck_standup(cfg):
@@ -740,13 +711,7 @@ def _xgoduck_sitstand_cfg(**kwargs):
     if kwargs.get("play", False):
         cfg.events.pop("push_robot", None)
         cfg.curriculum.pop("push_magnitude", None)
-    cfg = configure_xgoduck_physics(cfg)
-    # Permit measured low-voltage conditions; this is a sag clamp, not Vin.
-    robot = cfg.scene.entities["robot"]
-    robot.articulation.actuators = tuple(
-        replace(actuator, vin_min=6.0) for actuator in robot.articulation.actuators
-    )
-    return cfg
+    return configure_xgoduck_physics(cfg)
 
 
 register_mjlab_task(

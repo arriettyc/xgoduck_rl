@@ -128,7 +128,7 @@ actuators = BacklashEncoderBamActuatorCfg(
     kp_fw=5.0,
     vin_range=(7.4, 8.0),
     vin_drop_gain_range=(0.0, 0.2),
-    vin_min=7.0,  # sag floor below sampled vin (7.4–8.0) so load can still drop V
+    vin_min=6.0,  # sag floor; sampled supply remains 7.4–8.0 V
     # mjlab applies delay through this buffer, not BAM JSON command_delay.
     # Every XgoDuck task uses 0–6 physics steps at 5 ms = 0–30 ms.
     delay_min_lag=0,
@@ -160,7 +160,7 @@ _walk_actuators = BacklashEncoderBamActuatorCfg(
     kp_fw=5.0,
     vin_range=(7.4, 8.0),
     vin_drop_gain_range=(0.0, 0.2),
-    vin_min=7.0,
+    vin_min=6.0,
     delay_min_lag=0,
     delay_max_lag=6,
 )

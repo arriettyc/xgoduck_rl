@@ -669,8 +669,8 @@ The requested endpoint comparison is our fine-tuned model versus the **actual tr
 
 ### Logging and private checkpoint storage — configured 2026-12-01
 
-XGO SitStand Flat/Rough/RuntimeHome now use `logger="wandb"` with inherited
-project `mjlab_microduck`. Model saves go to private HF repo
+All 14 registered XGO task variants now use `logger="wandb"` through shared
+`tasks/xgoduck_rl_cfg.py` defaults. Model saves go to private HF repo
 `arriettyc/microduck` through `hf_model_repo`; the W&B-specific
 `upload_model` stays false so model binaries are not sent to both services.
 The normal save interval remains 250 iterations, plus final save. Each HF
@@ -784,3 +784,4 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-12-01 | Recorded one charged untouched sit→stand cycle: normal sit, failed stand at 7.7–7.9 V; native recording complete and parity verified. Applied measured initial joints, board targets and loaded supply to isolated MuJoCo/BAM replays; joint tracking is close but body motion differs, including a simulated tip during descent. Robot ended torque off. | Preserve the diagnostic profile and recordings; constrain body/contact/actuator uncertainty before calling mechanics fitted. Continue the single-policy recovery-task plan without claiming that this replay is a trained or failure-calibrated model. |
 | 2026-12-01 | Configured SitStand W&B metrics and automatic private HF checkpoint uploads to `arriettyc/microduck`; verified authenticated private/write access and configuration/CLI checks. No model files uploaded or training started. | Implement the agreed recovery curriculum and critic-only warm-up, then start the controlled training smoke run with checkpoint uploads enabled. |
 | 2026-12-01 | Changed the XGO SitStand modeled voltage-sag floor from 7.0 V to 6.0 V in resolved train/play configurations; initial sampling remains 7.4–8.0 V. Other XGO task families and explicit fixed-voltage replays retain their settings. | Evaluate low-voltage slices deliberately; lowering the floor alone does not sample 6.0 V batteries or calibrate physical dynamics. |
+| 2026-12-01 | Extended W&B metrics, private HF model uploads to `arriettyc/microduck`, and the 6.0 V sag floor to all 14 XGO policy variants. Consolidated logging defaults and removed the SitStand-only floor override; verified train/play configs and sampled unchanged Microduck reference settings. | Use these defaults for the planned controlled training runs; no training or remote model upload was started. |

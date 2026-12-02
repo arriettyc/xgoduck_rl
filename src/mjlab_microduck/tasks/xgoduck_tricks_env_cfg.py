@@ -15,6 +15,7 @@ from mjlab_microduck.robot.xgoduck_constants import (
 )
 from . import mdp
 from .xgoduck_physics import configure_xgoduck_physics
+from .xgoduck_rl_cfg import with_private_checkpoint_upload
 from .kick_hip_roll import HipHomeAfterKick
 from .kick_ground_contact import non_foot_ground_contact, failure_event_cost
 from .microduck_ball_kick_env_cfg import (
@@ -152,16 +153,14 @@ def make_xgoduck_roulade_env_cfg(play=False):
     return configure_xgoduck_physics(cfg)
 
 
-XgoduckBallKickRlCfg = replace(
-    MicroduckBallKickRlCfg, logger="tensorboard", experiment_name="xgoduck_ball_kick_right",
-    run_name="xgoduck", upload_model=False,
-)
+XgoduckBallKickRlCfg = with_private_checkpoint_upload(replace(
+    MicroduckBallKickRlCfg, experiment_name="xgoduck_ball_kick_right", run_name="xgoduck",
+))
 XgoduckBallKickLeftRlCfg = replace(
     XgoduckBallKickRlCfg, experiment_name="xgoduck_ball_kick_left",
 )
-XgoduckRouladeRlCfg = replace(
-    MicroduckRouladeRlCfg, logger="tensorboard", experiment_name="xgoduck_roulade",
-    run_name="xgoduck", upload_model=False,
+XgoduckRouladeRlCfg = with_private_checkpoint_upload(replace(
+    MicroduckRouladeRlCfg, experiment_name="xgoduck_roulade", run_name="xgoduck",
     # Keep mirroring off until XgoDuck's action-axis mapping is validated.
     algorithm=replace(MicroduckRouladeRlCfg.algorithm, symmetry_cfg=None),
-)
+))

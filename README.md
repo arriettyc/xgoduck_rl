@@ -246,18 +246,20 @@ rule. The borrowed critic requires value validation/refitting for the new task.
 See [training plan](training_plan_1120.md) and
 [validation report](reports/sitstand_actor_recovery_1130.json).
 
-XGO SitStand training samples supply at **7.4–8.0 V**, with a modeled sag floor
+All XGO training tasks sample supply at **7.4–8.0 V**, with a modeled sag floor
 of **6.0 V**. The effective voltage is `max(sampled_voltage - load_sag, 6.0)`;
 the floor permits lower loaded voltages but does not itself sample a low battery
 or modify hardware battery protection. Fixed-voltage diagnostic overrides keep
 their explicitly requested supply settings.
 
-## SitStand logging and private model uploads
+## XGO logging and private model uploads
 
-XGO SitStand Flat, Rough and RuntimeHome training defaults now use **W&B for
-metrics/configuration** (project `mjlab_microduck`) and the private HF model
-repository **`arriettyc/microduck` for checkpoints**. Other task families retain
-their existing settings.
+All 14 registered XGO task variants use **W&B for metrics/configuration**
+and private HF model repository **`arriettyc/microduck` for checkpoints**.
+This includes Velocity, Swizzle, StandUp, roller StandUp, GroundPick, SitStand
+(including RuntimeHome), both BallKick directions and Roulade. Shared logging
+defaults live in `tasks/xgoduck_rl_cfg.py`; both base XGO actuator configurations
+use the **6.0 V** sag floor. Microduck reference recipes retain their settings.
 
 Authenticate locally before training; credentials are not stored in the repo:
 
@@ -310,7 +312,7 @@ uv run train Mjlab-StandUp-Flat-XgoDuck --env.scene.num-envs 4096
 uv run train Mjlab-Velocity-Swizzle-XgoDuck --env.scene.num-envs 4096
 ```
 
-`uv run list-envs` prints every registered task. Local checkpoints and event logs go under `logs/rsl_rl/<experiment>/`; SitStand also logs metrics to W&B and uploads model saves to the configured private HF repository.
+`uv run list-envs` prints every registered task. Local checkpoints and event logs go under `logs/rsl_rl/<experiment>/`; all XGO tasks also log metrics to W&B and upload model saves to the configured private HF repository.
 
 | Task | Terrain | Experiment directory |
 |---|---|---|
