@@ -83,9 +83,10 @@ def main():
         action = env.action_manager.get_term("joint_pos")
         assert torch.equal(action._raw_actions, env.action_manager.action)
         assert not torch.equal(action.filtered, action._raw_actions)
-        checkpoint = args.out / "initial" / "model_1.pt"
+        checkpoint = args.out / "initial" / "model_1250_2.pt"
         saved = torch.load(checkpoint, weights_only=True, map_location="cpu")
         assert saved["optimizer_warmup"]["completed_updates"] == 2
+        assert saved["iter"] == 2 and saved["infos"]["source_actor_iteration"] == 1250
         resume_cfg = asdict(agent)
         resume_cfg["resume"] = True
         resumed = runner_cls(wrapped, resume_cfg, str(args.out / "resumed"), device="cuda:0")

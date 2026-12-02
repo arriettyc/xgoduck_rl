@@ -100,8 +100,11 @@ class SitStandFineTuneRunner(MicroduckOnPolicyRunner):
         print("[FineTune] Loaded recovered 1250 actor + Microduck critic; fresh Adam, joint LR warm-up.")
 
     def save(self, path, infos=None):
+        # Both the filename and saved progress count completed adaptation updates.
+        self.current_learning_iteration = self.alg.completed_updates
+        path = str(Path(path).with_name(f"model_1250_{self.alg.completed_updates}.pt"))
         super().save(path, {**(infos or {}), "warm_start": self.warm_start_info,
-                           "actor_normalizer_until": 0})
+                           "actor_normalizer_until": 0, "source_actor_iteration": 1250})
 
     def load(self, path, load_cfg=None, strict=True, map_location=None):
         checkpoint = torch.load(path, map_location=map_location or self.device, weights_only=True)

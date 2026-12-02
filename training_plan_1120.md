@@ -825,12 +825,14 @@ defaults. For a full training-state resume, add `--agent.resume` plus explicit
 `--agent.max-iterations` as **additional** iterations on resume, so set the
 remaining budget rather than blindly adding another 1,749.
 
-Checkpoint filenames retain upstream zero-based loop labels: `model_N.pt`
-contains **N+1 completed updates**, including the initial zero-LR update.
-For example, `model_100.pt` contains 101 updates and has 1,648 remaining toward
-the 1,749-update budget; the final file is `model_1748.pt`. Use the checkpoint's
-`optimizer_warmup.completed_updates` field for remaining-budget arithmetic and
-resume progress, rather than treating its filename suffix as an update count.
+Checkpoint filenames use `model_1250_<completed_updates>.pt`, per the user's
+naming preference: the source actor is 1250-derived, and the second number is
+the count of completed adaptation updates, including the initial zero-LR update.
+For example, `model_1250_100.pt` contains 100 updates and has 1,649 remaining
+toward the 1,749-update budget; the final file is `model_1250_1749.pt`. The
+checkpoint's `iter` and `optimizer_warmup.completed_updates` fields use that same
+completed-update count for new saves. Older `model_N.pt` artifacts used N+1
+updates; their explicit warm-up counter remains authoritative for resume.
 
 Reproduce checks with `MUJOCO_GL=egl .venv/bin/python
 scripts/validate_sitstand_finetune.py --num-envs 64` (or 4096), and evaluate the
@@ -842,6 +844,28 @@ protect the baseline. Stand-only and ordinary-cycle baseline outputs have
 different default filenames. Ordinary-cycle family success counts include only
 Stand-phase holds; Sit-phase success is reported separately.
 Use `--ordinary-cycle --out <path>` for the ordinary transition regression test.
+
+### Completed 100-iteration trial — 2026-12-01
+
+Ran `bash scripts/train_sitstand_finetune.sh --agent.max-iterations 100
+--agent.run-name sitstand_trial100` with 4,096 environments: 9,830,400 transitions.
+The run completed, and W&B has metrics at every step 0–99 plus one video:
+[trial run](https://wandb.ai/mlcoding/mjlab_microduck/runs/puhkmjar).
+The shared Adam LR reached 5e-5 on the last update.
+
+The process started before the naming change and saved `model_99.pt`. Published
+the same trained state as `model_1250_100.pt`, updating only the progress/source
+metadata to the requested convention. Downloaded the private HF copy and checked
+actor and critic tensors, all 17 Adam parameter states (2,000 minibatch steps
+each), frozen actor-normalizer metadata and 100 completed warm-up updates.
+Matching ONNX, configuration files and checksum metadata were uploaded too.
+
+Local run: `logs/rsl_rl/xgoduck_sitstand_finetune/2026-12-01_20-46-45_sitstand_trial100/`.
+Private HF prefix: `arriettyc/microduck/runs/xgoduck_sitstand_finetune/2026-12-01_20-46-45_sitstand_trial100/`.
+Download verification: `logs/evaluation/sitstand_trial100_verification/result.json`.
+New filename saves and resume passed a separate local-only three-update GPU
+integration check. No further adaptation run has started; inspect this trial's
+W&B curves and video before choosing the next budget.
 
 ## 5. Recovery rewards and preservation of ordinary SitStand
 
