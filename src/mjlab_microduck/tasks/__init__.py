@@ -6,8 +6,11 @@ from mjlab_microduck.train_hook import maybe_submit_to_hf_jobs
 # train_hook.py). A no-op without the flag.
 maybe_submit_to_hf_jobs()
 
+from pathlib import Path
+
 from mjlab.tasks.registry import register_mjlab_task
 from mjlab.tasks.velocity.rl import VelocityOnPolicyRunner
+from mjlab_microduck.checkpoint_upload import PrivateCheckpointUploader
 
 
 class MicroduckOnPolicyRunner(VelocityOnPolicyRunner):
@@ -22,6 +25,32 @@ class MicroduckOnPolicyRunner(VelocityOnPolicyRunner):
         if isinstance(sym, dict) and "_env" in sym:
             alg["symmetry_cfg"] = {k: v for k, v in sym.items() if k != "_env"}
 
+        self._hf_checkpoints = None
+        repo = train_cfg.get("hf_model_repo")
+        if repo and log_dir and not self.logger.disable_logs:
+            self._hf_checkpoints = PrivateCheckpointUploader(repo, Path(log_dir))
+
+    def save(self, path: str, infos=None):
+        _, _, onnx_path = self._get_export_paths(path)
+        before = onnx_path.stat().st_mtime_ns if onnx_path.exists() else None
+        super().save(path, infos)
+        if self._hf_checkpoints is not None:
+            # The parent catches export failures. Never label an old export as
+            # belonging to the checkpoint just saved.
+            fresh = onnx_path.exists() and onnx_path.stat().st_mtime_ns != before
+            if fresh:
+                import onnx
+                try:
+                    onnx.checker.check_model(str(onnx_path))
+                except Exception:
+                    fresh = False
+                    print("[HF] Skipping incomplete ONNX export; checkpoint upload is retained.", flush=True)
+            normalization = {
+                name: {"until": getattr(model.obs_normalizer, "until", None)}
+                for name, model in (("actor", self.alg.actor), ("critic", self.alg.critic))
+            }
+            self._hf_checkpoints.save(Path(path), self.current_learning_iteration,
+                onnx=onnx_path if fresh else None, normalization=normalization)
 
 from .microduck_velocity_env_cfg import (
     make_microduck_velocity_env_cfg,
@@ -282,7 +311,7 @@ for _task_id, _make_cfg, _kw, _rl_cfg, _robot_cfg in _BACKLASH_TASKS:
 
 # XgoDuck velocity: walk recipe with the XgoDuck XML and spawn height.
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import replace, dataclass, fields
 
 import math
 
@@ -297,6 +326,21 @@ from mjlab_microduck.robot.xgoduck_constants import (
 )
 from . import mdp as microduck_mdp
 from .microduck_standup_env_cfg import STAND_Z as _MICRODUCK_STANDUP_STAND_Z
+
+from mjlab.rl import RslRlOnPolicyRunnerCfg
+
+
+@dataclass
+class PrivateCheckpointRunnerCfg(RslRlOnPolicyRunnerCfg):
+    hf_model_repo: str | None = None
+
+
+def with_private_checkpoint_upload(cfg, repo_id):
+    # Preserve nested PPO config types and expose the HF destination to CLI/YAML.
+    values = {f.name: deepcopy(getattr(cfg, f.name)) for f in fields(cfg)}
+    values.update(logger="wandb", upload_model=False, hf_model_repo=repo_id)
+    return PrivateCheckpointRunnerCfg(**values)
+
 
 # Drop-from-air standup: 10 cm above measured stand height, 2 s frozen, then rise.
 _XGODUCK_STANDUP_DROP_DZ = 0.10
@@ -473,12 +517,13 @@ XgoduckGroundPickRlCfg = replace(
     run_name="xgoduck",
     upload_model=False,
 )
-XgoduckSitStandRlCfg = replace(
-    MicroduckSitStandRlCfg,
-    logger="tensorboard",
-    experiment_name="xgoduck_sitstand",
-    run_name="xgoduck",
-    upload_model=False,
+XgoduckSitStandRlCfg = with_private_checkpoint_upload(
+    replace(
+        MicroduckSitStandRlCfg,
+        experiment_name="xgoduck_sitstand",
+        run_name="xgoduck",
+    ),
+    repo_id="arriettyc/microduck",
 )
 
 
