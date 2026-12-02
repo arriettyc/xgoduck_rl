@@ -19,8 +19,13 @@ def main():
     parser.add_argument("--num-envs", type=int, default=1024)
     parser.add_argument("--seed", type=int, default=1201)
     parser.add_argument("--ordinary-cycle", action="store_true", help="All seated starts: Stand 3 s, Sit 4 s, Stand 4 s")
-    parser.add_argument("--out", type=Path, default=Path("logs/evaluation/finetune_baseline_1201.json"))
+    parser.add_argument("--out", type=Path, help="Required when evaluating a trained checkpoint")
     args = parser.parse_args()
+    if args.out is None:
+        if args.checkpoint:
+            parser.error("--checkpoint requires --out to preserve the unchanged-actor baseline")
+        name = "finetune_ordinary_baseline_1201.json" if args.ordinary_cycle else "finetune_baseline_1201.json"
+        args.out = Path("logs/evaluation") / name
     torch.set_num_threads(4)
     task = "Mjlab-SitStand-Flat-XgoDuck-FineTune"
     cfg, agent = load_env_cfg(task), load_rl_cfg(task)
@@ -36,6 +41,8 @@ def main():
         runner = load_runner_cls(task)(wrapped, asdict(agent), device="cuda:0")
         if args.checkpoint:
             runner.load(str(args.checkpoint))
+        else:
+            runner.initialize_warm_start()
         actor = runner.get_inference_policy()
         families = env._finetune_start_family.clone()
         hold = torch.zeros(args.num_envs, device=env.device)
@@ -52,11 +59,19 @@ def main():
             for step in range(steps):
                 phase = (0 if step * env.step_dt < 3 else 1 if step * env.step_dt < 7 else 2) if args.ordinary_cycle else 0
                 sit = args.ordinary_cycle and phase == 1
-                if phase != previous_phase:
+                phase_changed = phase != previous_phase
+                if phase_changed:
                     hold.zero_()
                 previous_phase = phase
                 command.time_left[:] = 1e6
                 command.vel_command_b[:, 0] = float(sit)
+                if phase_changed:
+                    command.compute(0.)
+                    # Refresh the 61-input actor's command/history slots without
+                    # pushing sensor delay buffers again at the same timestamp.
+                    obs = obs.clone()
+                    obs["actor"][:, 34:48] = env.action_manager.action
+                    obs["actor"][:, 48:51] = command.command
                 obs, _, done, _ = wrapped.step(actor(obs))
                 failed |= done.bool()
                 q = robot.data.root_link_quat_w
@@ -69,7 +84,8 @@ def main():
                           & (robot.data.root_link_lin_vel_w.norm(dim=1) < .1)
                           & (robot.data.root_link_ang_vel_w.norm(dim=1) < .5))
                 hold = torch.where(stable, hold + env.step_dt, 0.)
-                best_hold = torch.maximum(best_hold, hold)
+                if not sit:
+                    best_hold = torch.maximum(best_hold, hold)
                 phase_success[phase] |= hold >= 1.
         result = {
             "checkpoint": str(args.checkpoint) if args.checkpoint else "unchanged_recovered_1250_actor",

@@ -7,7 +7,7 @@ import mujoco
 import torch
 from mjlab.envs.mdp.actions import JointPositionAction, JointPositionActionCfg
 
-from mjlab_microduck.robot.xgoduck_com import load_runtime_profile, runtime_home_keyframe
+from mjlab_microduck.robot.xgoduck_com import load_runtime_profile
 from mjlab_microduck.tasks import mdp
 
 
@@ -41,6 +41,10 @@ class RuntimeFilteredPositionActionCfg(JointPositionActionCfg):
 
 
 class RecoveryStartCommand(mdp.SitStandCommand):
+    def __init__(self, cfg, env):
+        super().__init__(cfg, env)
+        self._was_sitting = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+
     def _resample_command(self, env_ids):
         super()._resample_command(env_ids)
         fallen = getattr(self._env_ref, "_finetune_fallen_start", None)
@@ -54,6 +58,13 @@ class RecoveryStartCommand(mdp.SitStandCommand):
         fallen = getattr(self._env_ref, "_finetune_fallen_start", fresh)
         self.vel_command_b[fresh | fallen] = 0
         super().compute(dt)
+        sitting = self.vel_command_b[:, 0] > .5
+        entering_sit = sitting & ~self._was_sitting
+        if entering_sit.any():
+            # Command computation precedes observation creation: the first Sit
+            # observation sees zero action history, and its target starts fresh.
+            self._env_ref.action_manager.reset(entering_sit.nonzero().flatten())
+        self._was_sitting[:] = sitting
 
 
 @dataclass(kw_only=True)
@@ -64,7 +75,7 @@ class RecoveryStartCommandCfg(mdp.SitStandCommandCfg):
         return RecoveryStartCommand(self, env)
 
 
-def seated_or_fallen_start(env, env_ids, fallen_heights, **params):
+def seated_or_fallen_start(env, env_ids, **params):
     mdp.set_random_ground_state(env, env_ids, **params)
     if env_ids is None or len(env_ids) == 0:
         return
@@ -80,33 +91,43 @@ def seated_or_fallen_start(env, env_ids, fallen_heights, **params):
     env._finetune_start_family[ids] = torch.where(fallen, torch.where(belly, 1, 2), 0)
     fallen_ids = ids[fallen]
     if len(fallen_ids):
+        if not hasattr(env, "_finetune_fallen_heights"):
+            env._finetune_fallen_heights = torch.tensor(_fallen_floor_heights(env), device=env.device)
         robot = env.scene["robot"]
         env.sim.data.qpos[fallen_ids, 7:] = robot.data.default_joint_pos[fallen_ids]
         env.sim.data.qvel[fallen_ids] = 0
-        heights = torch.tensor(fallen_heights, device=env.device)
-        env.sim.data.qpos[fallen_ids, 2] = heights[(~belly[fallen]).long()]
+        env.sim.data.qpos[fallen_ids, 2] = env._finetune_fallen_heights[(~belly[fallen]).long()]
 
 
-def _fallen_floor_heights(cfg):
+def _fallen_floor_heights(env):
     """Place HOME-joint lying poses 1 mm above the lowest collision vertex.
 
     These are ground-adjacent starts, not pre-settled static equilibria. Avoid
     the stock prone reset's 20–25 cm drop; normal physics settles the contacts.
     """
-    spec = cfg.scene.entities["robot"].spec_fn()
-    home, _ = runtime_home_keyframe(spec, load_runtime_profile())
-    model = spec.compile()
+    # Use the live model, after EntityCfg collision overrides. Compute once on
+    # first fallen reset, not during task registration or unrelated task imports.
+    model = env.sim.mj_model
     data = mujoco.MjData(model)
+    home = env.sim.data.qpos[0].cpu().numpy().copy()
+    home[7:] = env.scene["robot"].data.default_joint_pos[0].cpu().numpy()
+    floors = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_PLANE]
+    if not floors:
+        raise ValueError("Fine-tuning fallen starts require a flat plane")
+    colliders = [g for g in range(model.ngeom)
+                 if (model.geom(g).name or "").endswith("_collision") and any(
+                     (model.geom_contype[g] & model.geom_conaffinity[f])
+                     or (model.geom_contype[f] & model.geom_conaffinity[g]) for f in floors)]
+    if not colliders:
+        raise ValueError("No robot collision geoms interact with the floor")
     heights = []
     for pitch in (math.pi / 2, -math.pi / 2):
         data.qpos[:] = home
-        data.qpos[2] = 0
+        data.qpos[:3] = 0
         data.qpos[3:7] = [math.cos(pitch / 2), 0, math.sin(pitch / 2), 0]
         mujoco.mj_forward(model, data)
         low = []
-        for geom in range(model.ngeom):
-            if model.geom_bodyid[geom] == 0 or not (model.geom_contype[geom] or model.geom_conaffinity[geom]):
-                continue
+        for geom in colliders:
             if model.geom_type[geom] != mujoco.mjtGeom.mjGEOM_MESH:
                 raise ValueError("Expected mesh-only robot collision geometry")
             mesh = model.geom_dataid[geom]
@@ -117,8 +138,9 @@ def _fallen_floor_heights(cfg):
     return heights
 
 
-def configure_fine_tune_env(cfg):
-    cfg.scene.num_envs = 4096
+def configure_fine_tune_env(cfg, *, play=False):
+    if not play:
+        cfg.scene.num_envs = 4096
     action = cfg.actions["joint_pos"]
     cfg.actions["joint_pos"] = RuntimeFilteredPositionActionCfg(
         **{f.name: getattr(action, f.name) for f in fields(action)})
@@ -128,5 +150,5 @@ def configure_fine_tune_env(cfg):
     start = cfg.events["set_ground_state"]
     start.func = seated_or_fallen_start
     start.params.update(face_down_prob=.25, face_up_prob=.25, sitting_prob=.5,
-                        standing_prob=0., fallen_heights=_fallen_floor_heights(cfg))
+                        standing_prob=0.)
     return cfg

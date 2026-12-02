@@ -735,7 +735,10 @@ critic-only warm-up and staged recovery/reward implementation requirements.
   batch size. With 24 rollout steps, each iteration collects 98,304 transitions.
 - [x] Added `Mjlab-SitStand-Flat-XgoDuck-FineTune`, derived from calibrated
   RuntimeHome. Its runner invokes `load_recovered_warm_start`, preserves frozen
-  actor normalization and starts adaptation counters at zero.
+  actor normalization and starts adaptation counters at zero. Warm-start loading
+  occurs lazily in `learn()` (or explicitly for baseline evaluation), so playing a
+  downloaded checkpoint does not require the original local warm-start file.
+  Play keeps its one-environment default; 4,096 is a training-only default.
 - [x] Implemented fresh shared Adam LR warm-up in `WarmupPPO`: update 0 uses zero
   LR while accumulating moments; update 99 reaches 5e-5. Both networks and
   exploration parameters train together; actor normalization stays frozen.
@@ -747,13 +750,16 @@ critic-only warm-up and staged recovery/reward implementation requirements.
   Lying poses use HOME joints, random yaw and ground-adjacent collision-vertex
   clearance rather than the stock 20–25 cm drop. They settle through normal
   physics; they are not claimed to be pre-settled static equilibria. No fall
-  termination or new fall-triggered episode reset was added.
+  termination or new fall-triggered episode reset was added. Floor heights are
+  computed lazily from the live model after collision overrides, using geoms
+  whose collision masks interact with the plane, and cached per environment.
 - [x] Kept all reward definitions/weights and inherited reward-weight curricula.
   Existing height, upright, rise-bootstrap and posture rewards are active. Their
   availability does not prove they are sufficient for back/belly recovery.
 - [x] Audited filtering: applied installed 50 Hz action EMA (legs 0.35 / head
-  0.45) to targets while keeping raw actions in history; clear EMA per episode,
-  preserve it across Sit/Stand transitions. Existing observation noise, delay,
+  0.45) to targets while keeping raw actions in history; clear EMA and action
+  history per episode and on entering Sit, preserve them when Stand begins.
+  Existing observation noise, delay,
   encoder bias and IMU alignment randomization remain. Exact hardware 100 Hz
   gyro/velocity filtering and accelerometer/complementary-gravity processing
   remain a simulation gap; V26 is not inherited or claimed as a fitted model.
@@ -773,13 +779,23 @@ critic-only warm-up and staged recovery/reward implementation requirements.
   required explicit `--video True`. Final CLI smoke:
   `logs/rsl_rl/xgoduck_sitstand_finetune/2026-12-01_20-06-19_cli_checked/`.
 - [x] Established fixed-seed unchanged-actor baselines with separate family
-  counts. Stand-only: seated 439/482, belly-down 106/259, back-down 0/283.
+  counts. After the PR review fixes, Stand-only: seated 441/482, belly-down
+  100/259, back-down 0/283.
   Separate all-seated Stand 3 s → Sit 4 s → Stand 4 s evaluation: initial Stand
-  925/1024, Sit 910/1024, final Stand 933/1024, all three phases 891/1024.
+  933/1024, Sit 917/1024, final Stand 928/1024, all three phases 902/1024.
   Success requires at least 1 s continuous foot contact, tilt <15°, goal height,
   linear speed <0.1 m/s and angular speed <0.5 rad/s. Any termination fails the
-  sample. Results are local in `logs/evaluation/finetune_baseline_1201.json` and
-  `finetune_ordinary_baseline_1201.json`; no parameters were updated.
+  sample. Current results are local in
+  `logs/evaluation/finetune_review_1201/baseline.json` and `ordinary.json`;
+  no parameters were updated. Earlier baseline files are retained as historical
+  captures; use the reviewed settings and current results for future comparisons.
+- [x] PR review regression checks passed at 64 and 4,096 environments: playback
+  constructor and actor loading with a deliberately nonexistent warm-start path,
+  one-environment play defaults, actual Sit command resampling clearing history
+  before the first observation, Stand preserving it, and independent MuJoCo
+  collision-distance checks on both fallen starts. Height calculation now uses
+  the already-compiled live model and performs no new task-import spec compile.
+  Results: `logs/evaluation/finetune_review_1201/checked64/` and `passed4096/`.
 - [ ] During training, compare intermediate checkpoints with these exact seeds
   and settings, recording per-family evaluation videos, impact/effort and
   joint-limit behavior. Do not treat three-update smoke results as learned
@@ -809,12 +825,22 @@ defaults. For a full training-state resume, add `--agent.resume` plus explicit
 `--agent.max-iterations` as **additional** iterations on resume, so set the
 remaining budget rather than blindly adding another 1,749.
 
+Checkpoint filenames retain upstream zero-based loop labels: `model_N.pt`
+contains **N+1 completed updates**, including the initial zero-LR update.
+For example, `model_100.pt` contains 101 updates and has 1,648 remaining toward
+the 1,749-update budget; the final file is `model_1748.pt`. Use the checkpoint's
+`optimizer_warmup.completed_updates` field for remaining-budget arithmetic and
+resume progress, rather than treating its filename suffix as an update count.
+
 Reproduce checks with `MUJOCO_GL=egl .venv/bin/python
 scripts/validate_sitstand_finetune.py --num-envs 64` (or 4096), and evaluate the
 unchanged initializer with `.venv/bin/python scripts/evaluate_sitstand_finetune.py`.
 Evaluation has its own fixed seed and Stand-only commands; it reports each start
 family separately and does not update parameters. A trained checkpoint can be
-selected explicitly with `--checkpoint`.
+selected explicitly with `--checkpoint`, which requires an explicit `--out` to
+protect the baseline. Stand-only and ordinary-cycle baseline outputs have
+different default filenames. Ordinary-cycle family success counts include only
+Stand-phase holds; Sit-phase success is reported separately.
 Use `--ordinary-cycle --out <path>` for the ordinary transition regression test.
 
 ## 5. Recovery rewards and preservation of ordinary SitStand

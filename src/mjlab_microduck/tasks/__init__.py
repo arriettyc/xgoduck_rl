@@ -832,7 +832,7 @@ from .sitstand_finetune import configure_fine_tune_env
 register_mjlab_task(
     task_id="Mjlab-SitStand-Flat-XgoDuck-FineTune",
     env_cfg=configure_fine_tune_env(use_runtime_home(_xgoduck_sitstand_cfg())),
-    play_env_cfg=configure_fine_tune_env(use_runtime_home(_xgoduck_sitstand_cfg(play=True))),
+    play_env_cfg=configure_fine_tune_env(use_runtime_home(_xgoduck_sitstand_cfg(play=True)), play=True),
     rl_cfg=fine_tune_rl_cfg(XgoduckSitStandRlCfg),
     runner_cls=SitStandFineTuneRunner,
 )

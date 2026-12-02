@@ -88,11 +88,16 @@ class SitStandFineTuneRunner(MicroduckOnPolicyRunner):
     def __init__(self, env, train_cfg, log_dir=None, device="cpu", **kwargs):
         super().__init__(env, train_cfg, log_dir, device, **kwargs)
         self.warm_start_info = None
-        if not train_cfg.get("resume"):
-            self.warm_start_info = load_recovered_warm_start(
-                self.alg, Path(train_cfg["warm_start_checkpoint"]))
-            self.alg._set_learning_rate()
-            print("[FineTune] Loaded recovered 1250 actor + Microduck critic; fresh Adam, joint LR warm-up.")
+        self._training_initialized = False
+
+    def initialize_warm_start(self):
+        if self._training_initialized or self.alg.completed_updates:
+            raise ValueError("Warm start only initializes a fresh runner")
+        self.warm_start_info = load_recovered_warm_start(
+            self.alg, Path(self.cfg["warm_start_checkpoint"]))
+        self.alg._set_learning_rate()
+        self._training_initialized = True
+        print("[FineTune] Loaded recovered 1250 actor + Microduck critic; fresh Adam, joint LR warm-up.")
 
     def save(self, path, infos=None):
         super().save(path, {**(infos or {}), "warm_start": self.warm_start_info,
@@ -113,9 +118,14 @@ class SitStandFineTuneRunner(MicroduckOnPolicyRunner):
         info = checkpoint["infos"]
         self.warm_start_info = info["warm_start"]
         self.env.unwrapped.common_step_counter = info["env_state"]["common_step_counter"]
+        self._training_initialized = True
         return info
 
     def learn(self, num_learning_iterations, init_at_random_ep_len=False):
+        if not self._training_initialized:
+            if self.cfg.get("resume"):
+                raise ValueError("Load the training checkpoint before resuming")
+            self.initialize_warm_start()
         self.current_learning_iteration = self.alg.completed_updates
         # Keep the initial transition aligned with its starting pose/command.
         return super().learn(num_learning_iterations, init_at_random_ep_len=False)
