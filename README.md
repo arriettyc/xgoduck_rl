@@ -246,6 +246,55 @@ rule. The borrowed critic requires value validation/refitting for the new task.
 See [training plan](training_plan_1120.md) and
 [validation report](reports/sitstand_actor_recovery_1130.json).
 
+## SitStand logging and private model uploads
+
+XGO SitStand Flat, Rough and RuntimeHome training defaults now use **W&B for
+metrics/configuration** (project `mjlab_microduck`) and the private HF model
+repository **`arriettyc/microduck` for checkpoints**. Other task families retain
+their existing settings.
+
+Authenticate locally before training; credentials are not stored in the repo:
+
+```bash
+.venv/bin/wandb login
+.venv/bin/hf auth login
+```
+
+At each checkpoint save (normally every 250 iterations plus the final save),
+the runner uploads the full actor/critic/optimizer `.pt`, a matching fresh ONNX
+export when available, `params/env.yaml`, `params/agent.yaml`, and a checksum /
+normalization manifest. The HF layout is:
+
+```text
+runs/<experiment>/<run_directory>/model_<iteration>.pt
+runs/<experiment>/<run_directory>/model_<iteration>.onnx
+runs/<experiment>/<run_directory>/model_<iteration>.json
+runs/<experiment>/<run_directory>/params/{env,agent}.yaml
+```
+
+`hf_model_repo="arriettyc/microduck"` enables this HF path. The inherited
+`upload_model=False` flag deliberately keeps **W&B model-file uploads off**;
+it does not disable HF uploading. CLI override: `--agent.hf-model-repo REPO_ID`.
+Use `--agent.hf-model-repo None` to disable the HF path explicitly.
+
+The runner checks private visibility and write access before training. It
+refuses public repositories, and rechecks privacy before every upload. Failed
+uploads retain immutable snapshots under the run's `.hf_upload_queue/` and
+retry at the next save. A stale or incomplete ONNX is not uploaded as a new
+checkpoint's export. Only the listed checkpoint/config files are staged;
+private notes, hardware logs and other run files are not scanned or uploaded.
+
+Retry pending snapshots without starting training:
+
+```bash
+.venv/bin/python -m mjlab_microduck.checkpoint_upload \
+  --repo arriettyc/microduck --run-dir logs/rsl_rl/<experiment>/<run_directory>
+```
+
+Offline validation: `.venv/bin/python scripts/validate_private_checkpoint_upload.py`.
+The recovered-actor loader and planned critic-only warm-up remain separate
+from this logging configuration; enabling uploads does not start training.
+
 ## Train
 
 From the repository root:
@@ -256,7 +305,7 @@ uv run train Mjlab-StandUp-Flat-XgoDuck --env.scene.num-envs 4096
 uv run train Mjlab-Velocity-Swizzle-XgoDuck --env.scene.num-envs 4096
 ```
 
-`uv run list-envs` prints every registered task. XgoDuck checkpoints and TensorBoard logs go under `logs/rsl_rl/<experiment>/`.
+`uv run list-envs` prints every registered task. Local checkpoints and event logs go under `logs/rsl_rl/<experiment>/`; SitStand also logs metrics to W&B and uploads model saves to the configured private HF repository.
 
 | Task | Terrain | Experiment directory |
 |---|---|---|

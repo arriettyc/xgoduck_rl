@@ -667,6 +667,26 @@ For an actor-only warm start, the new adaptation run begins at iteration/curricu
 
 The requested endpoint comparison is our fine-tuned model versus the **actual trainable `model_2999.pt`**, if it becomes available. That comparison is currently blocked by the missing original checkpoint. Do not silently substitute evaluation of the newer ONNX, which the user declined. Meanwhile compare our checkpoints against the unchanged **1250-derived baseline** on paired ordinary SitStand and held-out recovery pose families. Report that the 2999 comparison is pending, not completed. Similar iteration labels alone do not establish matched training conditions, especially with the expanded recovery curriculum, borrowed critic and fresh optimizer.
 
+### Logging and private checkpoint storage — configured 2026-12-01
+
+XGO SitStand Flat/Rough/RuntimeHome now use `logger="wandb"` with inherited
+project `mjlab_microduck`. Model saves go to private HF repo
+`arriettyc/microduck` through `hf_model_repo`; the W&B-specific
+`upload_model` stays false so model binaries are not sent to both services.
+The normal save interval remains 250 iterations, plus final save. Each HF
+checkpoint includes the full actor/critic/optimizer `.pt`, fresh valid matching
+ONNX when export succeeds, configs, and a checksum/normalization manifest under
+`runs/<experiment>/<run_directory>/`.
+
+Authenticated HF access, private visibility and write permission were verified
+on 2026-12-01. Ten offline checks cover all three task defaults, runner save
+integration, fresh/stale/incomplete exports, payload allowlisting, private
+visibility enforcement, corrupted snapshots and failed-upload retries. No
+remote checkpoint upload or training run was performed during setup.
+Failures retain snapshots locally and retry on the next save; the explicit
+retry command and authentication instructions are documented in the README.
+Private `my_notes.md` and raw hardware logs are excluded from the upload set.
+
 ### One-GPU training experiment
 
 Use an isolated experiment configuration derived from the existing calibrated, installed-HOME **SitStand** task. The resulting **single actor** serves Sit, Stand, and fallen recovery. A separate training configuration/run name is allowed for reproducibility; a separate deployed GetUp network is not the selected approach.
@@ -763,3 +783,4 @@ Hardware acceptance remains a distinct gate: begin with controlled supported att
 | 2026-11-30 | User selected the 1250-derived actor exclusively and declined newer-ONNX evaluation. Planned approximately 1,749 additional PPO iterations; original 1250/2999 trainable checkpoints remain unavailable. | Reconstruct and verify the installed actor; implement recovery curriculum and train with fresh critic/optimizer state. Compare against the unchanged 1250-derived baseline; actual 2999 checkpoint comparison awaits its release. |
 | 2026-11-30 | Recovered the installed 1250-derived actor from ONNX and borrowed the public Microduck 2250 critic; saved a trainable checkpoint with fresh Adam/exploration and frozen recovered actor normalization. All 1,307 actor parity inputs, strict safe reload, gradient and optimizer-state checks passed. | Implement recovery resets/rewards/curriculum, then validate/refit the borrowed critic before actor fine-tuning. No training iterations performed. |
 | 2026-12-01 | Recorded one charged untouched sit→stand cycle: normal sit, failed stand at 7.7–7.9 V; native recording complete and parity verified. Applied measured initial joints, board targets and loaded supply to isolated MuJoCo/BAM replays; joint tracking is close but body motion differs, including a simulated tip during descent. Robot ended torque off. | Preserve the diagnostic profile and recordings; constrain body/contact/actuator uncertainty before calling mechanics fitted. Continue the single-policy recovery-task plan without claiming that this replay is a trained or failure-calibrated model. |
+| 2026-12-01 | Configured SitStand W&B metrics and automatic private HF checkpoint uploads to `arriettyc/microduck`; verified authenticated private/write access and ten offline routing/privacy/retry/export checks. No model files uploaded or training started. | Implement the agreed recovery curriculum and critic-only warm-up, then start the controlled training smoke run with checkpoint uploads enabled. |
