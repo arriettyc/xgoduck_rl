@@ -19,6 +19,7 @@ from mjlab.utils.wrappers.video_recorder import VideoRecorder
 from mjlab_microduck.tasks.sitstand_scratch import (
     head_home_tracking, head_action_acceleration, START_FAMILIES,
     scratch_ground_start, sample_battery,
+    update_action_rate_curriculum,
 )
 from mjlab_microduck.tasks import mdp
 
@@ -38,6 +39,7 @@ def main():
     assert load_env_cfg(task, play=True).scene.num_envs == 1
     control = load_env_cfg("Mjlab-SitStand-Flat-XgoDuck-FineTune")
     assert "head_pose_range" in control.curriculum
+    assert not control.curriculum['action_rate_weight'].params.get('interpolate', False)
     assert control.scene.entities["robot"].articulation.actuators[0].vin_range == (7.4, 8.0)
     assert "fell_over" not in cfg.terminations and "fell_over" not in control.terminations
     cfg.scene.num_envs = args.num_envs
@@ -193,10 +195,13 @@ def main():
         resume_cfg = asdict(agent)
         resume_cfg["resume"] = True
         resumed = runner_cls(wrapped, resume_cfg, str(args.out / "resumed"), device="cuda:0")
+        env.reward_manager.get_term_cfg('action_rate_l2').weight = -.987
         resumed.load(str(path))
         assert resumed.alg.completed_updates == 2
         assert resumed.alg.actor.obs_normalizer.until is None
         assert resumed.alg.actor.obs_normalizer.count == alg.actor.obs_normalizer.count
+        expected_weight = -.1 - .1 * saved['infos']['env_state']['common_step_counter'] / (500*24)
+        assert math.isclose(env.reward_manager.get_term_cfg('action_rate_l2').weight, expected_weight)
         assert len(resumed.alg.optimizer.param_groups) == 2 and resumed.alg.optimizer.state
         for key, state in saved['optimizer_state_dict']['state'].items():
             for name in ('step', 'exp_avg', 'exp_avg_sq'):
@@ -211,6 +216,29 @@ def main():
         assert env.reward_manager.get_term_cfg('head_action_acceleration').weight == -.05
         head._resample_command(torch.arange(args.num_envs, device=env.device))
         assert not head.command.any()
+        for iteration, expected in ((0,-.1), (250,-.15), (500,-.2), (625,-.3),
+                                    (750,-.4), (875,-.5), (1000,-.6), (1125,-.7),
+                                    (1250,-.8), (1375,-.9), (1500,-1.), (2000,-1.)):
+            env.common_step_counter = iteration*24
+            update_action_rate_curriculum(env, None)
+            assert math.isclose(env.reward_manager.get_term_cfg('action_rate_l2').weight, expected)
+        # Cross a milestone with real steps, without an episode reset. Check
+        # the coefficient applied to the reward, then the next-step coefficient.
+        with torch.inference_mode():
+            env.common_step_counter = 500*24 - 1
+            update_action_rate_curriculum(env, None)
+            left = env.reward_manager.get_term_cfg('action_rate_l2').weight
+            previous_action = env.action_manager.action[0].clone()
+            wrapped.step(torch.zeros((args.num_envs, 14), device=env.device))
+            applied = dict(env.reward_manager.get_active_iterable_terms(0))['action_rate_l2'][0]
+            assert math.isclose(applied, float(previous_action.square().sum())*left, rel_tol=1e-5, abs_tol=1e-6)
+            middle = env.reward_manager.get_term_cfg('action_rate_l2').weight
+            assert math.isclose(middle, -.2)
+            wrapped.step(torch.full((args.num_envs, 14), .1, device=env.device))
+            applied = dict(env.reward_manager.get_active_iterable_terms(0))['action_rate_l2'][0]
+            assert math.isclose(applied, 14*.1**2*middle, rel_tol=1e-5, abs_tol=1e-6)
+            right = env.reward_manager.get_term_cfg('action_rate_l2').weight
+            assert abs(left-middle) < 1e-4 and abs(right-middle) < 1e-4
         result = {"num_envs": args.num_envs, "ppo_updates": 3, "random_initialization": True,
                   "actor_and_critic_update": True, "normalizers_learning": True, "two_group_adam_resume": True,
                   "partial_battery_resample": True, "battery_min": float(supply.min()), "battery_max": float(supply.max()),
@@ -221,7 +249,8 @@ def main():
                   "collision_clearance_min_m": min(clearances), "collision_clearance_max_m": max(clearances),
                   "upright_home_reward_before_weight": home, "video_files": [str(p) for p in (args.out / 'videos').glob('*.mp4')]}
         result.update(onnx_actor_max_error=max_error, late_head_penalty=-.05,
-                      support_hull_vertices=len(env._scratch_support_vertices))
+                      support_hull_vertices=len(env._scratch_support_vertices),
+                      smooth_action_rate_boundary=[left,middle,right], action_rate_resume_checked=True)
         assert result['video_files']
         (args.out / 'result.json').write_text(json.dumps(result, indent=2) + '\n')
         print('SCRATCH_VALIDATION ' + json.dumps(result), flush=True)

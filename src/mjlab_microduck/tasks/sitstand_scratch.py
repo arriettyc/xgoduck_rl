@@ -203,6 +203,13 @@ def head_action_acceleration(env):
     return energy.sum(dim=1)
 
 
+def update_action_rate_curriculum(env, env_ids):
+    """Refresh the next control step's weight without waiting for a reset."""
+    term = env.curriculum_manager.get_term_cfg("action_rate_weight")
+    weight = term.func(env, env_ids, **term.params)
+    env.extras["log"]["Curriculum/action_rate_weight"] = weight[0]
+
+
 def configure_scratch_env(cfg):
     cfg.viewer.width, cfg.viewer.height, cfg.viewer.max_extra_envs = 640, 480, 0
     cfg.viewer.distance, cfg.viewer.elevation, cfg.viewer.azimuth = .65, -20., 135.
@@ -214,6 +221,8 @@ def configure_scratch_env(cfg):
     cfg.curriculum.pop("head_pose_range", None)
     cfg.events.pop("push_robot", None)
     cfg.curriculum.pop("push_magnitude", None)
+    cfg.curriculum["action_rate_weight"].params["interpolate"] = True
+    cfg.events["smooth_action_rate"] = EventTermCfg(func=update_action_rate_curriculum, mode="step")
     command = cfg.commands["twist"]
     cfg.commands["twist"] = ScratchPostureCommandCfg(**{
         f.name: getattr(command, f.name) for f in fields(command) if f.name != "class_type"})
@@ -252,6 +261,7 @@ class SitStandScratchRunner(MicroduckOnPolicyRunner):
         self.alg.load(checkpoint, strict=strict)
         self.current_learning_iteration = self.alg.completed_updates
         self.env.unwrapped.common_step_counter = checkpoint["infos"]["env_state"]["common_step_counter"]
+        update_action_rate_curriculum(self.env.unwrapped, None)
         return checkpoint["infos"]
 
     def learn(self, num_learning_iterations, init_at_random_ep_len=False):

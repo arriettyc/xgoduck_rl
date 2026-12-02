@@ -968,7 +968,15 @@ distance queries verify approximately 1 mm initial clearance, including standing
 starts, which use HOME joints without initial torso tilt noise. These starts
 still settle through normal physics and do not reset automatically on falling.
 Velocity pushes are disabled for initial discovery; other inherited physical
-randomization and regularization curricula remain.
+randomization and regularization curricula remain, except that Scratch's
+all-joint action-rate weight now interpolates linearly between its existing
+anchors: (0, -0.1), (500, -0.2), (750, -0.4), (1000, -0.6), (1250, -0.8),
+(1500, -1.0). It holds the first/last values outside that range. For example,
+iteration 250 uses -0.15 and 625 uses -0.3. A step event refreshes the weight
+after every control step for the next reward; reset updates and checkpoint loads
+use the same schedule and completed environment-step counter. This removes
+reset-only stair steps. FineTune's original schedule is retained as the control;
+the separate head-acceleration and torque-rate stage schedules are unchanged.
 
 BAM's default voltage range is startup-only; the new reset event explicitly
 resamples one shared base supply per robot each episode, uniformly over 6.5–8.0 V.
@@ -1041,6 +1049,13 @@ names, empty/None reset selections, disjoint flat/rolled angles, and exact head
 acceleration values after full and partial history resets. First/second actions
 are masked; the third sample uses its true second difference. Evidence is local
 under `logs/evaluation/pr18_review_1202/`.
+
+Smooth-action-rate validation passed at the anchors, midpoints and endpoint clamp,
+and across two actual simulator steps around the 500-iteration boundary without
+an episode reset. Weights were -0.1999917 → -0.2000000 → -0.2000333; the measured
+reward contribution matched the coefficient used before each step. Resume restored
+the interpolated value after intentionally perturbing the live weight. Evidence:
+`logs/evaluation/smooth_action_rate_1202/128/`.
 
 ## 5. Recovery rewards and preservation of ordinary SitStand
 
