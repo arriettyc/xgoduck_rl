@@ -9,7 +9,7 @@ import mujoco
 import numpy as np
 from scipy.spatial import ConvexHull
 import torch
-from mjlab.managers import EventTermCfg, RewardTermCfg, CurriculumTermCfg
+from mjlab.managers import EventTermCfg, RewardTermCfg, CurriculumTermCfg, SceneEntityCfg
 from mjlab.viewer.viewer_config import ViewerConfig
 
 from mjlab_microduck.tasks import MicroduckOnPolicyRunner, mdp
@@ -238,6 +238,10 @@ def configure_scratch_env(cfg):
     cfg.rewards["head_pose_tracking"] = RewardTermCfg(func=head_home_tracking, weight=1.5,
         params={"std": .5, "fine_std": .12, "fine_weight": .5, "recovery_scale": .5})
     cfg.rewards["head_action_acceleration"] = RewardTermCfg(func=head_action_acceleration, weight=0.)
+    # Pays the back→belly roll that cos(tilt) terms cannot see (Δ=2 per full roll).
+    cfg.rewards["belly_roll_progress"] = RewardTermCfg(func=mdp.belly_roll_progress, weight=2.,
+        params={"asset_cfg": SceneEntityCfg("robot", body_names=("trunk_base",)),
+                "gate_z_below": 0., "gate_tilt_above_deg": 40.})
     cfg.curriculum["head_smoothness"] = CurriculumTermCfg(func=mdp.reward_weight, params={
         "reward_name": "head_action_acceleration", "weight_stages": [
             {"step": 0, "weight": 0.}, {"step": 100*24, "weight": -.01},

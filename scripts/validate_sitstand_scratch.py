@@ -150,6 +150,26 @@ def main():
         env.sim.data.qpos[0, 3:7] = torch.tensor([2**-.5, 0., -2**-.5, 0.], device=env.device)
         env.sim.forward()
         assert math.isclose(head_home_tracking(env)[0].item(), .5, abs_tol=1e-4)
+        # Back→side→belly roll pays +1 per quarter; rolling back charges it.
+        roll_cfg = cfg.rewards['belly_roll_progress']
+        assert roll_cfg.weight == 2.
+        def roll_reward(quat, step):
+            env.sim.data.qpos[0, 3:7] = torch.tensor(quat, device=env.device)
+            env.episode_length_buf[0] = step
+            env.sim.forward()
+            return mdp.belly_roll_progress(env, **roll_cfg.params)[0].item()
+        s = 2**-.5
+        back, side, belly = [s, 0., -s, 0.], [.5, -.5, -.5, .5], [s, 0., s, 0.]
+        assert roll_reward(back, 0) == 0.  # fresh episode: no carried-over delta
+        assert math.isclose(roll_reward(side, 5), 1., abs_tol=1e-5)
+        assert math.isclose(roll_reward(belly, 6), 1., abs_tol=1e-5)
+        assert math.isclose(roll_reward(belly, 7), 0., abs_tol=1e-6)
+        assert math.isclose(roll_reward(back, 8), -2., abs_tol=1e-5)
+        assert roll_reward(belly, 0) == 0.
+        env.sim.data.qpos[0, 2] = cfg.commands['twist'].stand_z
+        assert roll_reward([1., 0., 0., 0.], 9) == 0.  # upright: fallen gate is off
+        env.sim.data.qpos[0, :7] = torch.tensor([0., 0., cfg.commands['twist'].stand_z, 1., 0., 0., 0.], device=env.device)
+        env.sim.forward()
         # Manager history resets make the smoothing cost immediately zero.
         action = env.action_manager.get_term('joint_pos')
         for value in (.4, .6):
@@ -244,7 +264,7 @@ def main():
                   "partial_battery_resample": True, "battery_min": float(supply.min()), "battery_max": float(supply.max()),
                   "family_counts": {name: int((families == i).sum()) for i, name in enumerate(START_FAMILIES)},
                   "cycle_schedule_seconds": [3, 4, 5], "stand_only_other_families": True,
-                  "reset_history_penalty_masked": True, "empty_reset_noop": True,
+                  "reset_history_penalty_masked": True, "empty_reset_noop": True, "belly_roll_progress_checked": True,
                   "rolled_abs_range_deg": [float(rolled.abs().min()*180/math.pi), float(rolled.abs().max()*180/math.pi)],
                   "collision_clearance_min_m": min(clearances), "collision_clearance_max_m": max(clearances),
                   "upright_home_reward_before_weight": home, "video_files": [str(p) for p in (args.out / 'videos').glob('*.mp4')]}

@@ -572,6 +572,36 @@ def upright_progress(
     return delta
 
 
+def belly_roll_progress(
+    env: ManagerBasedRlEnv,
+    asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
+    gate_z_below: float = 0.0,
+    gate_tilt_above_deg: float = 40.0,
+) -> torch.Tensor:
+    """Potential-based back→belly roll shaping: Δ(−R[2,0]) per step while fallen.
+
+    Lying down, the spine (body z) is horizontal, so every cos(tilt) term reads
+    ≈0 on the back, side and belly alike — the roll off the back is unpaid
+    until the rise that follows. Body x tells the two apart: R[2,0] (its
+    world-up component) is +1 back-down, 0 on the side or upright, −1
+    belly-down. The potential −R[2,0] therefore climbs by 2 over a full
+    back→belly roll in either direction. Holding any pose pays zero; rolling
+    back charges what was paid. Gated by ``_fallen_mask`` so it is exactly
+    zero while upright.
+    """
+    asset: Entity = env.scene[asset_cfg.name]
+    q = asset.data.root_link_quat_w
+    potential = torch.nan_to_num(-2.0 * (q[:, 1] * q[:, 3] - q[:, 0] * q[:, 2]), nan=0.0)
+    if not hasattr(env, "_belly_roll_potential_prev"):
+        env._belly_roll_potential_prev = potential.clone()
+    # Freshly reset envs: no spurious delta from the previous episode's pose.
+    fresh = env.episode_length_buf <= 1
+    env._belly_roll_potential_prev[fresh] = potential[fresh]
+    delta = potential - env._belly_roll_potential_prev
+    env._belly_roll_potential_prev = potential.clone()
+    return delta * _fallen_mask(env, asset, gate_z_below, gate_tilt_above_deg)
+
+
 def height_progress(
     env: ManagerBasedRlEnv,
     asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
