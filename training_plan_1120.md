@@ -867,6 +867,196 @@ New filename saves and resume passed a separate local-only three-update GPU
 integration check. No further adaptation run has started; inspect this trial's
 W&B curves and video before choosing the next budget.
 
+### 2,000-update review and next experiment proposal — 2026-12-02
+
+Reviewed all 2,000 history rows and the saved configuration of
+[run j9993byj](https://wandb.ai/mlcoding/mjlab_microduck/runs/j9993byj).
+This run started from the recovered 1250 actor (`resume=False`), not from scratch
+or the preceding 1,000-update checkpoint. New deterministic evaluations used
+seed 1201 and the existing narrow initial randomization. These are nominal
+simulation tests, not low-voltage or hardware acceptance tests.
+
+| Checkpoint | Seated → Stand | Belly → Stand | Back → Stand |
+|---|---:|---:|---:|
+| Recovered initializer, reviewed baseline | 441/482 | 100/259 | 0/283 |
+| Same-run update 1,001 | 481/482 | 259/259 | 0/283 |
+| Same-run update 2,000 | 482/482 | 259/259 | 0/283 |
+
+Update 2,000 completed all ordinary Stand→Sit→Stand phases in 998/1024 tests.
+All samples in these new evaluations had zero terminations. Evidence is local:
+`logs/evaluation/review_trial2000_1202/` contains full history/config/summary,
+window means, `mid_families.json`, `final_families.json`, `final_ordinary.json`.
+
+Optimizer indicators were stable: critic explained variance averaged about
+0.996 and KL about 0.0069 over updates 1500–1999, with zero logged NaN-state
+terminations. These metrics do not establish recovery success. Learned action
+standard deviation declined from about 0.194 in the first 100 updates to 0.088
+in the last 100. Insufficient exploration for flat-back recovery is a hypothesis,
+not an identified cause. Global action-acceleration metrics do not isolate head
+shaking; training videos also contain stochastic exploration actions.
+
+The inherited head-command curriculum widens neck/head pitch to ±0.72 rad and
+yaw to ±0.91 rad at update 1,500, and widens further at 2,000. Therefore the
+current head tracking reward does not mean staying at HOME. Startup supply is
+sampled only from 7.4–8.0 V; the 6.0 V sag clamp does not itself sample low-battery
+starting voltages. Mean reward changes across these simultaneous curricula are
+not a controlled measurement of policy regression.
+
+The configuration changes below are implemented in the dedicated Scratch task.
+Only short local validation runs have been performed; the new training experiment
+and behavior comparisons remain pending.
+
+- [x] Add a separate scratch experiment: random actor/critic, fresh Adam, both
+  observation normalizers learning, no recovered loader, and filenames labelled
+  scratch. Initial LR proposal: 50-iteration joint ramp to actor 1e-4 / critic
+  2e-4. Keep the existing run as a control, not a scratch result.
+- [x] Freeze head command deltas at zero and remove head-command range widening.
+  The physical HOME target remains neck/head pitch +20°/+20°, yaw/roll 0°/0°.
+- [x] Increase upright head tracking from weight 0.75 to a provisional 1.5, with
+  a broad 0.5-rad Gaussian plus a fine 0.12-rad component (50/50). Keep weaker
+  centering during recovery so head assistance remains possible.
+- [x] Add a targeted head/neck second-action-difference penalty, initially ramped
+  from zero toward -0.05. Compute from action-manager history so Sit resets and
+  Stand carry-over remain correct. Log actual output-joint velocities, position
+  error and reversal/acceleration metrics; tune magnitude from their measured
+  reward contribution rather than indiscriminately increasing all-joint costs.
+- [x] Sample plausible low-battery supplies explicitly, initially 6.5–8.0 V with
+  balanced low/mid/high coverage. Use one robot-wide supply per environment and
+  retain current-dependent sag. Keep the 6.0 V simulated sag floor distinct from
+  initial supply and real firmware protections. Validate separately at 6.5,
+  7.0, 7.5 and 8.0 V without altering physical safety thresholds.
+- [x] Improve back/side starting-pose coverage, including partially rolled back
+  starts and then flatter back starts. Preserve seated/belly regression coverage
+  and the rule that falling does not automatically reset an episode.
+- [ ] Compare isolated changes: head target/centering, then head smoothness, then
+  low-voltage distribution; evaluate every 250 updates by pose family and voltage.
+  Track head HOME error, output velocity, action acceleration, time to stable
+  stand, joint limits and ordinary SitStand regression. Do not select by total
+  reward alone or claim scratch initialization solves the back-down failure.
+
+Implementation is based on remote main `1e508c6` (merged PR #17), with the
+existing FineTune task retained as a control. Registered task:
+`Mjlab-SitStand-Flat-XgoDuck-Scratch`. Defaults: 4,096 training environments, one
+play environment, 2,000 initial training iterations, 50-iteration joint optimizer
+warm-up, actor/critic LR 1e-4/2e-4, entropy 0.003, fresh exploration std 0.35.
+Actor and critic normalizers both learn from their new observations; no recovered
+actor or donor critic is loaded. Saved files are `model_scratch_<updates>.pt`.
+W&B metrics and private HF checkpoint/export uploads use the existing shared
+configuration; scratch and fine-tuning runs have separate log/upload prefixes.
+
+Per the updated user instruction, episodes now sample these five types:
+
+| Episode type | Probability | Command flow |
+|---|---:|---|
+| Standing at HOME | 10% | Stand → Sit → Stand |
+| Seated | 20% | Stand throughout |
+| Belly-down | 20% | Stand throughout |
+| Flat back | 30% | Stand throughout |
+| Partially rolled back toward either side | 20% | Stand throughout |
+
+The standing cycle uses 3 seconds Stand, 4 seconds Sit and 5 seconds Stand within
+the 12-second episode. It is deterministic rather than randomly resampling Sit
+commands. Seated starts no longer resample Sit: their task is seated→Stand only.
+Only the standing cycle clears EMA/history when entering Sit; returning to Stand
+preserves it. Probabilities describe independent draws per episode, not exact
+quotas in a finite reset batch. The FineTune control's original sampling remains.
+
+Rolled starts sample 15°–90° toward either side, excluding near-flat poses so the
+rolled family is distinct from exact flat-back starts. HOME-joint starting poses use exact support heights
+from a cached convex hull of the live floor-collision meshes. Independent MuJoCo
+distance queries verify approximately 1 mm initial clearance, including standing
+starts, which use HOME joints without initial torso tilt noise. These starts
+still settle through normal physics and do not reset automatically on falling.
+Velocity pushes are disabled for initial discovery; other inherited physical
+randomization and regularization curricula remain, except that Scratch's
+all-joint action-rate weight now interpolates linearly between its existing
+anchors: (0, -0.1), (500, -0.2), (750, -0.4), (1000, -0.6), (1250, -0.8),
+(1500, -1.0). It holds the first/last values outside that range. For example,
+iteration 250 uses -0.15 and 625 uses -0.3. A step event refreshes the weight
+after every control step for the next reward; reset updates and checkpoint loads
+use the same schedule and completed environment-step counter. This removes
+reset-only stair steps. FineTune's original schedule is retained as the control;
+the separate head-acceleration and torque-rate stage schedules are unchanged.
+
+BAM's default voltage range is startup-only; the new reset event explicitly
+resamples one shared base supply per robot each episode, uniformly over 6.5–8.0 V.
+Load-dependent sag and its 6.0 V floor remain active. Head centering smoothly
+strengthens from the coarse 0.75 reward to a maximum 1.5 near the upright goal
+height; it stays weaker during recovery. Extra head acceleration cost is zero
+initially, -0.01 after 100 iterations and -0.05 after 500. The second-difference
+penalty is masked until three actual actions are recorded after an episode or
+Sit reset; padded zero history must not penalize the first two actions. Stand
+preserves the history-ready counter along with the raw actions and EMA.
+New metrics include
+head HOME error, output-joint velocity through backlash, raw-action acceleration,
+base-voltage coverage, per-start-family current-episode stable-stand latches, and
+a full-cycle completion metric requiring stable initial Stand, Sit and final
+Stand. Those latches are training telemetry, not held-out episode success rates.
+
+Training clips use a closer single-robot camera at 640×480, with 10-second clips
+every 100 PPO iterations. Launch when ready:
+
+```bash
+bash scripts/train_sitstand_scratch.sh
+```
+
+Evaluate a saved checkpoint by starting pose and base voltage; load-dependent sag
+remains active, so `--voltage` fixes base supply rather than loaded bus voltage:
+
+```bash
+.venv/bin/python scripts/evaluate_sitstand_finetune.py \
+  --task Mjlab-SitStand-Flat-XgoDuck-Scratch \
+  --checkpoint /path/to/model_scratch_2000.pt \
+  --start-family back --voltage 6.5 --out /tmp/scratch-back-6p5.json
+```
+
+Repeat for `seated`, `belly`, `back`, `rolled` and 6.5/7.0/7.5/8.0 V. Use
+`--start-family cycle` or `--ordinary-cycle` for standing-start Stand→Sit→Stand
+regression; supply a distinct output path. The evaluator controls commands
+explicitly and labels its command mode; mixed Stand-only evaluation is distinct
+from full-cycle evaluation.
+Custom voltage, starting-family, seed or environment-count settings require an
+explicit `--out`, as do trained checkpoints, to protect the reviewed baselines.
+Conflicting ordinary-cycle/start-family combinations are rejected for both
+tasks. Reports record requested and effective families separately: FineTune's
+ordinary cycle starts seated; Scratch's starts standing.
+Evaluation also reports HOME-angle RMSE and actual head-joint velocity while
+the robot meets the stable goal criteria. Compare available checkpoints around
+250-iteration intervals, or stop the first run at 250 to produce that exact final
+checkpoint. Do not infer success from a three-update smoke checkpoint.
+
+Validation: real three-update GPU smoke passed at 128 and 4,096 environments,
+covering both learning networks/normalizers, partial voltage reset, starting-pose
+start families, nonpenetrating rolled starts, head reward gating, two-group Adam
+and safe resume. The actual launcher passed two offline CLI iterations with
+YAML/PT/ONNX/video output. FineTune's regression checks also passed. Evidence:
+`logs/evaluation/sitstand_scratch_validation_1202/`,
+`logs/evaluation/scratch_control_regression_1202/`, and
+`logs/evaluation/sitstand_scratch_eval_1202/`. No scratch experiment has been
+launched with W&B or remote uploads enabled.
+
+Five-way sampling revision validation: actual environment steps at 3 s and 7 s
+verified that only cycle episodes switch commands, the first Sit observation has
+zero action history, and Stand preserves the filter/history. The 4,096-world
+batch contained 365 cycle / 808 seated / 853 belly / 1,242 flat-back / 828 rolled
+starts, consistent with the requested probabilities. Initial HOME-state floor
+clearance, optimizer resume and ONNX parity passed again. Evidence:
+`logs/evaluation/sitstand_episode_mix_1202/checked4096/`.
+
+PR #18 review regression checks cover seven rejected custom CLI combinations
+without changing either existing baseline's checksum, matching default output
+names, empty/None reset selections, disjoint flat/rolled angles, and exact head
+acceleration values after full and partial history resets. First/second actions
+are masked; the third sample uses its true second difference. Evidence is local
+under `logs/evaluation/pr18_review_1202/`.
+
+Smooth-action-rate validation passed at the anchors, midpoints and endpoint clamp,
+and across two actual simulator steps around the 500-iteration boundary without
+an episode reset. Weights were -0.1999917 → -0.2000000 → -0.2000333; the measured
+reward contribution matched the coefficient used before each step. Resume restored
+the interpolated value after intentionally perturbing the live weight. Evidence:
+`logs/evaluation/smooth_action_rate_1202/128/`.
+
 ## 5. Recovery rewards and preservation of ordinary SitStand
 
 Initial run: retain current SitStand rewards and weights, per the user's decision.

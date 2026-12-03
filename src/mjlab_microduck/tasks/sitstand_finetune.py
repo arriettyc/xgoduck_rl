@@ -18,6 +18,7 @@ class RuntimeFilteredPositionAction(JointPositionAction):
         if self.target_names != profile["joint_order"] or cfg.clip is not None:
             raise ValueError("Runtime filtering requires the installed joint order and unclipped actions")
         self.filtered = torch.zeros_like(self._raw_actions)
+        self.history_steps = torch.zeros(env.num_envs, dtype=torch.long, device=env.device)
         self.alpha = torch.tensor([
             profile["action_alpha_head"] if name.startswith(("head_", "neck_"))
             else profile["action_alpha_leg"] for name in self.target_names
@@ -28,10 +29,12 @@ class RuntimeFilteredPositionAction(JointPositionAction):
         # Keep raw actions for PPO/history; only the physical target is filtered.
         self.filtered.mul_(self.alpha).add_(self._raw_actions * (1 - self.alpha))
         self._processed_actions = self.filtered * self._scale + self._offset
+        self.history_steps.add_(1)
 
     def reset(self, env_ids=None):
         super().reset(env_ids)
         self.filtered[slice(None) if env_ids is None else env_ids] = 0
+        self.history_steps[slice(None) if env_ids is None else env_ids] = 0
 
 
 @dataclass(kw_only=True)
